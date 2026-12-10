@@ -1,0 +1,210 @@
+#include <algorithm>
+#include <cassert>
+#include <cstdlib>
+#include <iomanip>
+#include <iostream>
+#include <stdexcept>
+#include <string>
+#include <unordered_map>
+#include <unordered_set>
+#include <vector>
+using namespace std;
+
+struct Process {
+    string pid;
+    int arrivalTime;
+    int burstTime;
+};
+
+struct Segment {
+    string pid; // Use "IDLE" when the processor is idle.
+    int start;
+    int end;
+};
+
+struct ProcessResult {
+    Process process;
+    int completionTime;
+    int turnaroundTime;
+    int waitingTime;
+};
+
+struct ScheduleReport {
+    vector<ProcessResult> results;
+    double averageWaitingTime = 0.0;
+    double averageTurnaroundTime = 0.0;
+    int makespan = 0;
+    int contextSwitches = 0;
+};
+
+// Calculates CT, TAT, and WT from the execution timeline, plus the averages and schedule length.
+ScheduleReport calculateResults(const vector<Process>& processes,
+                                const vector<Segment>& timeline) {
+    if (processes.empty()) {
+        throw invalid_argument("There are no processes to calculate results for.");
+    }
+
+    unordered_map<string, Process> processById;
+    for (const auto& process : processes) {
+        if (process.pid.empty() || process.pid == "IDLE")
+            throw invalid_argument("Invalid process identifier.");
+        if (process.arrivalTime < 0 || process.burstTime <= 0)
+            throw invalid_argument("Arrival time must be non-negative and burst time must be positive.");
+        if (!processById.emplace(process.pid, process).second)
+            throw invalid_argument("Duplicate process identifier found.");
+    }
+
+    unordered_map<string, int> completionTimes;
+    unordered_map<string, int> executedTimes;
+    int previousEnd = -1;
+    string previousProcess;
+    unordered_set<string> seen;
+    int contextSwitches = 0;
+
+    for (const auto& segment : timeline) {
+        if (segment.start < 0 || segment.end <= segment.start)
+            throw invalid_argument("A timeline segment has an invalid time range.");
+        if (previousEnd >= 0 && segment.start < previousEnd)
+            throw invalid_argument("Timeline segments overlap or are not in order.");
+
+        if (segment.pid != "IDLE") {
+            const auto it = processById.find(segment.pid);
+            if (it == processById.end())
+                throw invalid_argument("Gantt chart contains an unregistered process: " + segment.pid);
+            if (segment.start < it->second.arrivalTime)
+                throw invalid_argument("A process started before its arrival time: " + segment.pid);
+
+            // A context switch is counted as a direct transition between two different processes.
+            // IDLE periods are not counted as a switch between two processes.
+            if (!previousProcess.empty() && previousProcess != segment.pid)
+                ++contextSwitches;
+            previousProcess = segment.pid;
+            completionTimes[segment.pid] = segment.end;
+            executedTimes[segment.pid] += segment.end - segment.start;
+            seen.insert(segment.pid);
+        } else {
+            previousProcess.clear();
+        }
+        previousEnd = segment.end;
+    }
+
+    ScheduleReport report;
+    report.contextSwitches = contextSwitches;
+    report.makespan = timeline.empty() ? 0 : timeline.back().end;
+    double totalWT = 0.0;
+    double totalTAT = 0.0;
+
+    for (const auto& process : processes) {
+        if (!seen.count(process.pid))
+            throw invalid_argument("The process has no execution segment: " + process.pid);
+        if (executedTimes.at(process.pid) != process.burstTime)
+            throw invalid_argument("Total execution time of the process does not match its Burst Time: " + process.pid);
+        const int completion = completionTimes.at(process.pid);
+        const int turnaround = completion - process.arrivalTime;
+        const int waiting = turnaround - process.burstTime;
+        if (waiting < 0)
+            throw invalid_argument("Execution duration in the chart does not match the process duration: " + process.pid);
+
+        report.results.push_back({process, completion, turnaround, waiting});
+        totalWT += waiting;
+        totalTAT += turnaround;
+    }
+
+    report.averageWaitingTime = totalWT / processes.size();
+    report.averageTurnaroundTime = totalTAT / processes.size();
+    return report;
+}
+
+// Draws the segments in sequence; each box width is roughly proportional to its execution time.
+void printGanttChart(const vector<Segment>& timeline) {
+    if (timeline.empty()) {
+        cout << "The Gantt chart is empty.\n";
+        return;
+    }
+
+    vector<int> widths;
+    string borders = "+";
+    string labels = "|";
+    for (const auto& segment : timeline) {
+        const int duration = segment.end - segment.start;
+        const int width = max(7, min(30, duration * 3));
+        widths.push_back(width);
+        borders += string(width, '-') + "+";
+        const string name = segment.pid;
+        const int padding = max(0, width - static_cast<int>(name.size()));
+        const int left = padding / 2;
+        const int right = padding - left;
+        labels += string(left, ' ') + name + string(right, ' ') + "|";
+    }
+
+    cout << borders << '\n' << labels << '\n' << borders << '\n';
+    for (const auto& segment : timeline)
+        cout << left << setw(8) << segment.start;
+    cout << timeline.back().end << "\n";
+}
+
+// Prints the per-process results table, then the averages and scheduling data.
+void printResults(const ScheduleReport& report) {
+    cout << "\n" << left
+         << setw(10) << "PID" << setw(8) << "AT"
+         << setw(8) << "BT" << setw(8) << "CT"
+         << setw(8) << "WT" << setw(8) << "TAT" << '\n';
+    for (const auto& row : report.results) {
+        cout << setw(10) << row.process.pid
+             << setw(8) << row.process.arrivalTime
+             << setw(8) << row.process.burstTime
+             << setw(8) << row.completionTime
+             << setw(8) << row.waitingTime
+             << setw(8) << row.turnaroundTime << '\n';
+    }
+    cout << fixed << setprecision(2)
+         << "Average WT  = " << report.averageWaitingTime << '\n'
+         << "Average TAT = " << report.averageTurnaroundTime << '\n'
+         << "Makespan    = " << report.makespan << " time units\n"
+         << "Context switches = " << report.contextSwitches << '\n';
+}
+
+// Tests based on the FCFS example in the project proposal, plus an idle-period test.
+void runTests() {
+    const vector<Process> processes = {
+        {"P1", 0, 5}, {"P2", 2, 3}, {"P3", 1, 5}
+    };
+    const vector<Segment> chart = {
+        {"P1", 0, 5}, {"P3", 5, 10}, {"P2", 10, 13}
+    };
+    const auto report = calculateResults(processes, chart);
+    assert(report.results[0].completionTime == 5);
+    assert(report.results[0].waitingTime == 0);
+    assert(report.results[1].completionTime == 13);
+    assert(report.results[1].waitingTime == 8);
+    assert(report.results[2].turnaroundTime == 9);
+    assert(report.contextSwitches == 2);
+    assert(report.makespan == 13);
+    assert(report.averageWaitingTime > 3.99 && report.averageWaitingTime < 4.01);
+    assert(report.averageTurnaroundTime > 8.32 && report.averageTurnaroundTime < 8.34);
+
+    const vector<Process> withIdle = {{"P1", 2, 2}};
+    const vector<Segment> idleChart = {{"IDLE", 0, 2}, {"P1", 2, 4}};
+    const auto idleReport = calculateResults(withIdle, idleChart);
+    assert(idleReport.results[0].waitingTime == 0);
+    assert(idleReport.makespan == 4);
+    assert(idleReport.contextSwitches == 0);
+}
+
+#ifndef RESULTS_MODULE_NO_MAIN
+int main() {
+    runTests();
+    cout << "All tests passed.\n\nExample FCFS Gantt chart:\n";
+    const vector<Process> processes = {
+        {"P1", 0, 5}, {"P2", 2, 3}, {"P3", 1, 5}
+    };
+    const vector<Segment> timeline = {
+        {"P1", 0, 5}, {"P3", 5, 10}, {"P2", 10, 13}
+    };
+    printGanttChart(timeline);
+    printResults(calculateResults(processes, timeline));
+
+    system("pause");
+    return 0;
+}
+#endif
