@@ -36,5 +36,7 @@ int main()
     printGanttChart(timeLine);
     printResults(calculateResults(processes, timeLine));
 
+    system("pause");
+
     return 0;
 }
