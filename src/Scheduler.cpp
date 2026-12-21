@@ -1,1091 +1,207 @@
-
-
-//MARWAN ALAA 
-
 #include "Scheduler.h"
-
-#include <iostream>
+#include "Process.h"
 #include <algorithm>
-#include <iomanip>
+#include <climits>
+#include <queue>
+#include <stdexcept>
 #include <string>
-
-using namespace std; 
-
-// Store one execution segment
-struct Segment
-{
-    string pid;
-    int start;
-    int finish;
-};
-
-// Store process performance results
-struct ProcessResult
-{
-    string pid;
-    int arrival;
-    int burst;
-    int completion;
-    int waiting;
-    int turnaround;
-};
-
-// Center text inside a Gantt block
-string centerText(string text, int width)
-{
-    int spaces = width - text.length();
-
-    int leftSpaces = spaces / 2;
-    int rightSpaces = spaces - leftSpaces;
-
-    return string(leftSpaces, ' ') + text +
-           string(rightSpaces, ' ');
-}
-
-// FCFS Algorithm
-void Scheduler::runFCFS(vector<Process> processes)
-{
-    if (processes.empty())
-    {
-        cout << "[INFO] No processes available!" << endl;
-        return;
-    }
-
-    // Step 1: Sort by Arrival Time
-    stable_sort(processes.begin(), processes.end(),
-        [](Process a, Process b)
-        {
-            return a.getArrivalTime() < b.getArrivalTime();
-        });
-
-    vector<Segment> segments;
-    vector<ProcessResult> results;
-
-    int currentTime = 0;
-    int contextSwitches = 0;
-
-    string lastProcess = "";
-
-    double totalWaiting = 0;
-    double totalTurnaround = 0;
-
-    // Step 2: Execute processes
-    for (int i = 0; i < processes.size(); i++)
-    {
-        string pid = processes[i].getPID();
-
-        int arrival = processes[i].getArrivalTime();
-        int burst = processes[i].getBurstTime();
-
-        // Check CPU idle time
-        if (currentTime < arrival)
-        {
-            segments.push_back(
-                {"IDLE", currentTime, arrival}
-            );
-
-            currentTime = arrival;
-        }
-
-        // Start execution
-        int startTime = currentTime;
-
-        // Calculate Completion Time
-        int completionTime = startTime + burst;
-
-        // Calculate Turnaround Time
-        int turnaroundTime = completionTime - arrival;
-
-        // Calculate Waiting Time
-        int waitingTime = turnaroundTime - burst;
-
-        // Store execution segment
-        segments.push_back(
-            {pid, startTime, completionTime}
-        );
-
-        // Count process-to-process switches
-        if (lastProcess != "")
-        {
-            contextSwitches++;
-        }
-
-        lastProcess = pid;
-
-        // Store results
-        results.push_back(
-            {
-                pid,
-                arrival,
-                burst,
-                completionTime,
-                waitingTime,
-                turnaroundTime
-            }
-        );
-
-        totalWaiting += waitingTime;
-        totalTurnaround += turnaroundTime;
-
-        currentTime = completionTime;
-    }
-
-    // Step 3: Print Gantt Chart
-    cout << "\n========== FCFS GANTT CHART ==========\n";
-
-    vector<int> widths;
-
-    for (int i = 0; i < segments.size(); i++)
-    {
-        int duration = segments[i].finish - segments[i].start;
-
-        int width = max(7, (int)segments[i].pid.length() + 2);
-
-        width = max(width, duration * 3);
-
-        widths.push_back(width);
-    }
-
-    // Top border
-    for (int width : widths)
-    {
-        cout << "+" << string(width, '-');
-    }
-    cout << "+" << endl;
-
-    // Process names
-    for (int i = 0; i < segments.size(); i++)
-    {
-        cout << "|" << centerText(segments[i].pid, widths[i]);
-    }
-    cout << "|" << endl;
-
-    // Bottom border
-    for (int width : widths)
-    {
-        cout << "+" << string(width, '-');
-    }
-    cout << "+" << endl;
-
-    // Timeline
-    for (int i = 0; i < segments.size(); i++)
-    {
-        cout << left << setw(widths[i] + 1)
-             << segments[i].start;
-    }
-
-    cout << currentTime << endl;
-
-    // Step 4: Print Results Table
-    cout << "\n========== SCHEDULING RESULTS ==========\n";
-
-    cout << left
-         << setw(10) << "PID"
-         << setw(10) << "AT"
-         << setw(10) << "BT"
-         << setw(10) << "CT"
-         << setw(10) << "WT"
-         << setw(10) << "TAT"
-         << endl;
-
-    cout << string(60, '-') << endl;
-
-    for (int i = 0; i < results.size(); i++)
-    {
-        cout << left
-             << setw(10) << results[i].pid
-             << setw(10) << results[i].arrival
-             << setw(10) << results[i].burst
-             << setw(10) << results[i].completion
-             << setw(10) << results[i].waiting
-             << setw(10) << results[i].turnaround
-             << endl;
-    }
-
-    // Step 5: Calculate averages
-    double averageWaiting =
-        totalWaiting / results.size();
-
-    double averageTurnaround =
-        totalTurnaround / results.size();
-
-    cout << fixed << setprecision(2);
-
-    cout << "\nAverage Waiting Time = "
-         << averageWaiting << endl;
-
-    cout << "Average Turnaround Time = "
-         << averageTurnaround << endl;
-
-    cout << "Makespan = " << currentTime << endl;
-
-    cout << "Context Switches = "
-         << contextSwitches << endl;
-}
-
-
-// SJF Algorithm - Non Preemptive
-void Scheduler::runSJF(vector<Process> processes)
-{
-    if (processes.empty())
-    {
-        cout << "[INFO] No processes available!" << endl;
-        return;
-    }
-
-    int n = processes.size();
-
-    // Track completed processes
-    vector<bool> completed(n, false);
-
-    vector<Segment> segments;
-    vector<ProcessResult> results;
-
-    int currentTime = 0;
-    int completedCount = 0;
-    int contextSwitches = 0;
-
-    string lastProcess = "";
-
-    double totalWaiting = 0;
-    double totalTurnaround = 0;
-
-    // Execute until all processes finish
-    while (completedCount < n)
-    {
-        int selected = -1;
-
-        // Find shortest available process
-        for (int i = 0; i < n; i++)
-        {
-            if (!completed[i] &&
-                processes[i].getArrivalTime() <= currentTime)
-            {
-                if (selected == -1 ||
-                    processes[i].getBurstTime() <
-                    processes[selected].getBurstTime())
-                {
-                    selected = i;
-                }
-                else if (
-                    processes[i].getBurstTime() ==
-                    processes[selected].getBurstTime() &&
-                    processes[i].getArrivalTime() <
-                    processes[selected].getArrivalTime())
-                {
-                    selected = i;
-                }
-            }
-        }
-
-        // If no process is available, CPU is idle
-        if (selected == -1)
-        {
-            int nextArrival = -1;
-
-            for (int i = 0; i < n; i++)
-            {
-                if (!completed[i])
-                {
-                    if (nextArrival == -1 ||
-                        processes[i].getArrivalTime() <
-                        nextArrival)
-                    {
-                        nextArrival = processes[i].getArrivalTime();
-                    }
-                }
-            }
-
-            segments.push_back(
-                {"IDLE", currentTime, nextArrival}
-            );
-
-            currentTime = nextArrival;
-
-            continue;
-        }
-
-        // Get selected process data
-        string pid = processes[selected].getPID();
-
-        int arrival = processes[selected].getArrivalTime();
-        int burst = processes[selected].getBurstTime();
-
-        // Calculate execution times
-        int startTime = currentTime;
-
-        int completionTime = startTime + burst;
-
-        int turnaroundTime = completionTime - arrival;
-
-        int waitingTime = turnaroundTime - burst;
-
-        // Store Gantt Chart segment
-        segments.push_back(
-            {pid, startTime, completionTime}
-        );
-
-        // Count context switches
-        if (lastProcess != "")
-        {
-            contextSwitches++;
-        }
-
-        lastProcess = pid;
-
-        // Store process results
-        results.push_back(
-            {
-                pid,
-                arrival,
-                burst,
-                completionTime,
-                waitingTime,
-                turnaroundTime
-            }
-        );
-
-        totalWaiting += waitingTime;
-        totalTurnaround += turnaroundTime;
-
-        // Update process status
-        completed[selected] = true;
-
-        completedCount++;
-
-        currentTime = completionTime;
-    }
-
-    // Print Gantt Chart
-    cout << "\n========== SJF GANTT CHART ==========\n";
-
-    vector<int> widths;
-
-    for (int i = 0; i < segments.size(); i++)
-    {
-        int duration = segments[i].finish - segments[i].start;
-
-        int width = max(7, (int)segments[i].pid.length() + 2);
-
-        width = max(width, duration * 3);
-
-        widths.push_back(width);
-    }
-
-    // Top border
-    for (int width : widths)
-    {
-        cout << "+" << string(width, '-');
-    }
-
-    cout << "+" << endl;
-
-    // Process names
-    for (int i = 0; i < segments.size(); i++)
-    {
-        cout << "|" << centerText(segments[i].pid, widths[i]);
-    }
-
-    cout << "|" << endl;
-
-    // Bottom border
-    for (int width : widths)
-    {
-        cout << "+" << string(width, '-');
-    }
-
-    cout << "+" << endl;
-
-    // Timeline
-    for (int i = 0; i < segments.size(); i++)
-    {
-        cout << left << setw(widths[i] + 1)
-             << segments[i].start;
-    }
-
-    cout << currentTime << endl;
-
-    // Print Results
-    cout << "\n========== SJF SCHEDULING RESULTS ==========\n";
-
-    cout << left
-         << setw(10) << "PID"
-         << setw(10) << "AT"
-         << setw(10) << "BT"
-         << setw(10) << "CT"
-         << setw(10) << "WT"
-         << setw(10) << "TAT"
-         << endl;
-
-    cout << string(60, '-') << endl;
-
-    for (int i = 0; i < results.size(); i++)
-    {
-        cout << left
-             << setw(10) << results[i].pid
-             << setw(10) << results[i].arrival
-             << setw(10) << results[i].burst
-             << setw(10) << results[i].completion
-             << setw(10) << results[i].waiting
-             << setw(10) << results[i].turnaround
-             << endl;
-    }
-
-    // Calculate averages
-    double averageWaiting = totalWaiting / n;
-
-    double averageTurnaround = totalTurnaround / n;
-
-    cout << fixed << setprecision(2);
-
-    cout << "\nAverage Waiting Time = "
-         << averageWaiting << endl;
-
-    cout << "Average Turnaround Time = "
-         << averageTurnaround << endl;
-
-    cout << "Makespan = " << currentTime << endl;
-
-    cout << "Context Switches = "
-         << contextSwitches << endl;
-}
-
-
-// SRTF Algorithm - Preemptive
-void Scheduler::runSRTF(vector<Process> processes)
-{
-    if (processes.empty())
-    {
-        cout << "[INFO] No processes available!" << endl;
-        return;
-    }
-
-    int n = processes.size();
-
-    // Remaining time for each process
-    vector<int> remainingTime(n);
-
-    // Check completed processes
-    vector<bool> completed(n, false);
-
-    // Store execution segments
-    vector<Segment> segments;
-
-    // Store final results
-    vector<ProcessResult> results(n);
-
-    int currentTime = 0;
-    int completedCount = 0;
-
-    double totalWaiting = 0;
-    double totalTurnaround = 0;
-
-    // Initialize remaining times
-    for (int i = 0; i < n; i++)
-    {
-        remainingTime[i] = processes[i].getBurstTime();
-    }
-
-    // Execute until all processes finish
-    while (completedCount < n)
-    {
-        int selected = -1;
-
-        // Find process with shortest remaining time
-        for (int i = 0; i < n; i++)
-        {
-            if (!completed[i] &&
-                processes[i].getArrivalTime() <= currentTime)
-            {
-                if (selected == -1 ||
-                    remainingTime[i] < remainingTime[selected])
-                {
-                    selected = i;
-                }
-            }
-        }
-
-        // CPU Idle
-        if (selected == -1)
-        {
-            if (!segments.empty() &&
-                segments.back().pid == "IDLE")
-            {
-                segments.back().finish++;
-            }
-            else
-            {
-                segments.push_back(
-                    {"IDLE", currentTime, currentTime + 1}
-                );
-            }
-
-            currentTime++;
-
-            continue;
-        }
-
-        // Execute selected process for one time unit
-        string pid = processes[selected].getPID();
-
-        if (!segments.empty() &&
-            segments.back().pid == pid)
-        {
-            segments.back().finish++;
-        }
+#include <vector>
+
+// بتدمج القطع المتجاورة لنفس العملية (هنحتاجها في SRTF وRR)
+vector<Segment> Scheduler::mergeSegments(const vector<Segment>& in) {
+    vector<Segment> out;
+    for (const auto& s : in) {
+        if (s.end <= s.start) continue;
+        if (!out.empty() && out.back().pid == s.pid && out.back().end == s.start)
+            out.back().end = s.end;
         else
-        {
-            segments.push_back(
-                {pid, currentTime, currentTime + 1}
-            );
+            out.push_back(s);
+    }
+    return out;
+}
+
+// Helper: validate that every process has burst > 0
+void Scheduler::validateBursts(vector<Process>& procs) {
+    for (auto& p : procs) {
+        if (p.getBurstTime() <= 0)
+            throw invalid_argument("Burst time must be positive for process " + p.getPID());
+    }
+}
+
+// FCFS: بالترتيب حسب وقت الوصول، والتعادل بيحافظ على ترتيب الإدخال
+vector<Segment> Scheduler::fcfs(vector<Process> procs) {
+    if (procs.empty()) return {};
+    validateBursts(procs);
+
+    stable_sort(procs.begin(), procs.end(),
+        [](Process a, Process b) { return a.getArrivalTime() < b.getArrivalTime(); });
+
+    vector<Segment> g;
+    int time = 0;
+    for (auto& p : procs) {
+        if (time < p.getArrivalTime()) {                 // CPU فاضي لحد ما العملية توصل
+            g.push_back({"IDLE", time, p.getArrivalTime()});
+            time = p.getArrivalTime();
         }
-
-        remainingTime[selected]--;
-
-        currentTime++;
-
-        // Check if process finished
-        if (remainingTime[selected] == 0)
-        {
-            completed[selected] = true;
-
-            completedCount++;
-
-            int arrival = processes[selected].getArrivalTime();
-
-            int burst = processes[selected].getBurstTime();
-
-            int completionTime = currentTime;
-
-            int turnaroundTime = completionTime - arrival;
-
-            int waitingTime = turnaroundTime - burst;
-
-            results[selected] =
-            {
-                pid,
-                arrival,
-                burst,
-                completionTime,
-                waitingTime,
-                turnaroundTime
-            };
-
-            totalWaiting += waitingTime;
-
-            totalTurnaround += turnaroundTime;
-        }
+        g.push_back({p.getPID(), time, time + p.getBurstTime()});
+        time += p.getBurstTime();
     }
-
-    // Print Gantt Chart
-    cout << "\n========== SRTF GANTT CHART ==========\n";
-
-    vector<int> widths;
-
-    for (int i = 0; i < segments.size(); i++)
-    {
-        int duration = segments[i].finish - segments[i].start;
-
-        int width = max(7, (int)segments[i].pid.length() + 2);
-
-        width = max(width, duration * 3);
-
-        widths.push_back(width);
-    }
-
-    // Top border
-    for (int width : widths)
-    {
-        cout << "+" << string(width, '-');
-    }
-
-    cout << "+" << endl;
-
-    // Process names
-    for (int i = 0; i < segments.size(); i++)
-    {
-        cout << "|" << centerText(segments[i].pid, widths[i]);
-    }
-
-    cout << "|" << endl;
-
-    // Bottom border
-    for (int width : widths)
-    {
-        cout << "+" << string(width, '-');
-    }
-
-    cout << "+" << endl;
-
-    // Timeline
-    for (int i = 0; i < segments.size(); i++)
-    {
-        cout << left << setw(widths[i] + 1)
-             << segments[i].start;
-    }
-
-    cout << currentTime << endl;
-
-    // Print Results
-    cout << "\n========== SRTF SCHEDULING RESULTS ==========\n";
-
-    cout << left
-         << setw(10) << "PID"
-         << setw(10) << "AT"
-         << setw(10) << "BT"
-         << setw(10) << "CT"
-         << setw(10) << "WT"
-         << setw(10) << "TAT"
-         << endl;
-
-    cout << string(60, '-') << endl;
-
-    for (int i = 0; i < n; i++)
-    {
-        cout << left
-             << setw(10) << results[i].pid
-             << setw(10) << results[i].arrival
-             << setw(10) << results[i].burst
-             << setw(10) << results[i].completion
-             << setw(10) << results[i].waiting
-             << setw(10) << results[i].turnaround
-             << endl;
-    }
-
-    // Calculate averages
-    double averageWaiting = totalWaiting / n;
-
-    double averageTurnaround = totalTurnaround / n;
-
-    cout << fixed << setprecision(2);
-
-    cout << "\nAverage Waiting Time = "
-         << averageWaiting << endl;
-
-    cout << "Average Turnaround Time = "
-         << averageTurnaround << endl;
-
-    cout << "Makespan = " << currentTime << endl;
+    return mergeSegments(g);
 }
 
 
-// Non-preemptive Priority Scheduling
-void Scheduler::runPriorityNonPreemptive(vector<Process> processes)
-{
-    if (processes.empty())
-    {
-        cout << "[INFO] No processes available!" << endl;
-        return;
-    }
+// SJF: لما الـ CPU يفضى، يختار أقصر Burst من العمليات اللي وصلت. ومحدش بيقاطع.
+vector<Segment> Scheduler::sjf(vector<Process>& procs) {
+    if (procs.empty()) return {};
+    validateBursts(procs);
 
-    int n = processes.size();
+    int n = static_cast<int>(procs.size());
+    vector<bool> done(n, false);
+    vector<Segment> g;
+    int time = 0, finished = 0;
 
-    vector<bool> completed(n, false);
-
-    vector<Segment> segments;
-
-    vector<ProcessResult> results;
-
-    int currentTime = 0;
-    int completedCount = 0;
-
-    double totalWaiting = 0;
-    double totalTurnaround = 0;
-
-    while (completedCount < n)
-    {
-        int selected = -1;
-
-        // Find highest priority among ready processes
-        for (int i = 0; i < n; i++)
-        {
-            if (!completed[i] &&
-                processes[i].getArrivalTime() <= currentTime)
-            {
-                if (selected == -1 ||
-                    processes[i].getPriority() <
-                    processes[selected].getPriority())
-                {
-                    selected = i;
-                }
-                else if (
-                    processes[i].getPriority() ==
-                    processes[selected].getPriority() &&
-                    processes[i].getArrivalTime() <
-                    processes[selected].getArrivalTime())
-                {
-                    selected = i;
-                }
-            }
+    while (finished < n) {
+        int best = -1;
+        for (int i = 0; i < n; i++) {
+            if (done[i] || procs[i].getArrivalTime() > time) continue;
+            if (best == -1 || procs[i].getBurstTime() < procs[best].getBurstTime() ||
+               (procs[i].getBurstTime() == procs[best].getBurstTime() && procs[i].getArrivalTime() < procs[best].getArrivalTime()))
+                best = i;
         }
 
-        // CPU Idle
-        if (selected == -1)
-        {
-            int nextArrival = -1;
-
+        if (best == -1) {                       // محدش وصل: CPU idle لحد أقرب وصول
+            int next = INT_MAX;
             for (int i = 0; i < n; i++)
-            {
-                if (!completed[i])
-                {
-                    if (nextArrival == -1 ||
-                        processes[i].getArrivalTime() < nextArrival)
-                    {
-                        nextArrival = processes[i].getArrivalTime();
-                    }
-                }
-            }
-
-            segments.push_back(
-                {"IDLE", currentTime, nextArrival}
-            );
-
-            currentTime = nextArrival;
-
+                if (!done[i]) next = min(next, procs[i].getArrivalTime());
+            g.push_back({"IDLE", time, next});
+            time = next;
             continue;
         }
 
-        // Get process information
-        string pid = processes[selected].getPID();
-
-        int arrival = processes[selected].getArrivalTime();
-
-        int burst = processes[selected].getBurstTime();
-
-        // Execute process completely
-        int startTime = currentTime;
-
-        int completionTime = startTime + burst;
-
-        int turnaroundTime = completionTime - arrival;
-
-        int waitingTime = turnaroundTime - burst;
-
-        // Store Gantt segment
-        segments.push_back(
-            {pid, startTime, completionTime}
-        );
-
-        // Store results
-        results.push_back(
-            {
-                pid,
-                arrival,
-                burst,
-                completionTime,
-                waitingTime,
-                turnaroundTime
-            }
-        );
-
-        totalWaiting += waitingTime;
-
-        totalTurnaround += turnaroundTime;
-
-        completed[selected] = true;
-
-        completedCount++;
-
-        currentTime = completionTime;
+        g.push_back({procs[best].getPID(), time, time + procs[best].getBurstTime()});
+        time += procs[best].getBurstTime();
+        done[best] = true;
+        finished++;
     }
-
-    // Print Gantt Chart
-    cout << "\n===== NON-PREEMPTIVE PRIORITY GANTT =====\n";
-
-    vector<int> widths;
-
-    for (int i = 0; i < segments.size(); i++)
-    {
-        int duration = segments[i].finish - segments[i].start;
-
-        int width = max(7, (int)segments[i].pid.length() + 2);
-
-        width = max(width, duration * 3);
-
-        widths.push_back(width);
-    }
-
-    for (int width : widths)
-        cout << "+" << string(width, '-');
-
-    cout << "+" << endl;
-
-    for (int i = 0; i < segments.size(); i++)
-        cout << "|" << centerText(segments[i].pid, widths[i]);
-
-    cout << "|" << endl;
-
-    for (int width : widths)
-        cout << "+" << string(width, '-');
-
-    cout << "+" << endl;
-
-    for (int i = 0; i < segments.size(); i++)
-    {
-        cout << left << setw(widths[i] + 1)
-             << segments[i].start;
-    }
-
-    cout << currentTime << endl;
-
-    // Print Results
-    cout << "\n===== NON-PREEMPTIVE PRIORITY RESULTS =====\n";
-
-    cout << left
-         << setw(10) << "PID"
-         << setw(10) << "AT"
-         << setw(10) << "BT"
-         << setw(10) << "Priority"
-         << setw(10) << "CT"
-         << setw(10) << "WT"
-         << setw(10) << "TAT"
-         << endl;
-
-    cout << string(70, '-') << endl;
-
-    for (int i = 0; i < results.size(); i++)
-    {
-        int priority = 0;
-
-        for (int j = 0; j < n; j++)
-        {
-            if (processes[j].getPID() == results[i].pid)
-            {
-                priority = processes[j].getPriority();
-                break;
-            }
-        }
-
-        cout << left
-             << setw(10) << results[i].pid
-             << setw(10) << results[i].arrival
-             << setw(10) << results[i].burst
-             << setw(10) << priority
-             << setw(10) << results[i].completion
-             << setw(10) << results[i].waiting
-             << setw(10) << results[i].turnaround
-             << endl;
-    }
-
-    cout << fixed << setprecision(2);
-
-    cout << "\nAverage Waiting Time = "
-         << totalWaiting / n << endl;
-
-    cout << "Average Turnaround Time = "
-         << totalTurnaround / n << endl;
-
-    cout << "Makespan = " << currentTime << endl;
+    return mergeSegments(g);
 }
 
+// SRTF: كل وحدة زمن نختار العملية اللي باقيلها أقل وقت. لو عملية جديدة أقصر، بتقاطع.
+vector<Segment> Scheduler::srtf(vector<Process>& procs) {
+    if (procs.empty()) return {};
+    validateBursts(procs);
 
-// Preemptive Priority Scheduling
-void Scheduler::runPriorityPreemptive(vector<Process> processes)
-{
-    if (processes.empty())
-    {
-        cout << "[INFO] No processes available!" << endl;
-        return;
-    }
+    int n = static_cast<int>(procs.size());
+    vector<int> rem(n);
+    for (int i = 0; i < n; i++) rem[i] = procs[i].getBurstTime();
 
-    int n = processes.size();
+    vector<Segment> g;
+    int time = 0, finished = 0, cur = -1;
 
-    vector<int> remainingTime(n);
-
-    vector<bool> completed(n, false);
-
-    vector<Segment> segments;
-
-    vector<ProcessResult> results(n);
-
-    int currentTime = 0;
-    int completedCount = 0;
-
-    double totalWaiting = 0;
-    double totalTurnaround = 0;
-
-    // Initialize remaining time
-    for (int i = 0; i < n; i++)
-    {
-        remainingTime[i] = processes[i].getBurstTime();
-    }
-
-    while (completedCount < n)
-    {
-        int selected = -1;
-
-        // Find highest priority ready process
-        for (int i = 0; i < n; i++)
-        {
-            if (!completed[i] &&
-                processes[i].getArrivalTime() <= currentTime)
-            {
-                if (selected == -1 ||
-                    processes[i].getPriority() <
-                    processes[selected].getPriority())
-                {
-                    selected = i;
-                }
-                else if (
-                    processes[i].getPriority() ==
-                    processes[selected].getPriority() &&
-                    processes[i].getArrivalTime() <
-                    processes[selected].getArrivalTime())
-                {
-                    selected = i;
-                }
+    while (finished < n) {
+        int best = -1;
+        for (int i = 0; i < n; i++) {
+            if (rem[i] <= 0 || procs[i].getArrivalTime() > time) continue;
+            if (best == -1 || rem[i] < rem[best]) best = i;
+            else if (rem[i] == rem[best]) {
+                if (i == cur) best = i;                         // التعادل: كمّل في اللي شغال
+                else if (best != cur && procs[i].getArrivalTime() < procs[best].getArrivalTime()) best = i;
             }
         }
 
-        // CPU Idle
-        if (selected == -1)
-        {
-            if (!segments.empty() &&
-                segments.back().pid == "IDLE")
-            {
-                segments.back().finish++;
-            }
-            else
-            {
-                segments.push_back(
-                    {"IDLE", currentTime, currentTime + 1}
-                );
-            }
-
-            currentTime++;
-
+        if (best == -1) {                       // idle وحدة زمن
+            g.push_back({"IDLE", time, time + 1});
+            cur = -1; time++;
             continue;
         }
 
-        string pid = processes[selected].getPID();
-
-        // Record execution segment
-        if (!segments.empty() &&
-            segments.back().pid == pid)
-        {
-            segments.back().finish++;
-        }
-        else
-        {
-            segments.push_back(
-                {pid, currentTime, currentTime + 1}
-            );
-        }
-
-        // Execute one time unit
-        remainingTime[selected]--;
-
-        currentTime++;
-
-        // Check process completion
-        if (remainingTime[selected] == 0)
-        {
-            completed[selected] = true;
-
-            completedCount++;
-
-            int arrival = processes[selected].getArrivalTime();
-
-            int burst = processes[selected].getBurstTime();
-
-            int completionTime = currentTime;
-
-            int turnaroundTime = completionTime - arrival;
-
-            int waitingTime = turnaroundTime - burst;
-
-            results[selected] =
-            {
-                pid,
-                arrival,
-                burst,
-                completionTime,
-                waitingTime,
-                turnaroundTime
-            };
-
-            totalWaiting += waitingTime;
-
-            totalTurnaround += turnaroundTime;
-        }
+        g.push_back({procs[best].getPID(), time, time + 1});
+        rem[best]--; time++; cur = best;
+        if (rem[best] == 0) { finished++; cur = -1; }
     }
-
-    // Print Gantt Chart
-    cout << "\n===== PREEMPTIVE PRIORITY GANTT =====\n";
-
-    vector<int> widths;
-
-    for (int i = 0; i < segments.size(); i++)
-    {
-        int duration = segments[i].finish - segments[i].start;
-
-        int width = max(7, (int)segments[i].pid.length() + 2);
-
-        width = max(width, duration * 3);
-
-        widths.push_back(width);
-    }
-
-    for (int width : widths)
-        cout << "+" << string(width, '-');
-
-    cout << "+" << endl;
-
-    for (int i = 0; i < segments.size(); i++)
-        cout << "|" << centerText(segments[i].pid, widths[i]);
-
-    cout << "|" << endl;
-
-    for (int width : widths)
-        cout << "+" << string(width, '-');
-
-    cout << "+" << endl;
-
-    for (int i = 0; i < segments.size(); i++)
-    {
-        cout << left << setw(widths[i] + 1)
-             << segments[i].start;
-    }
-
-    cout << currentTime << endl;
-
-    // Print Results
-    cout << "\n===== PREEMPTIVE PRIORITY RESULTS =====\n";
-
-    cout << left
-         << setw(10) << "PID"
-         << setw(10) << "AT"
-         << setw(10) << "BT"
-         << setw(10) << "Priority"
-         << setw(10) << "CT"
-         << setw(10) << "WT"
-         << setw(10) << "TAT"
-         << endl;
-
-    cout << string(70, '-') << endl;
-
-    for (int i = 0; i < n; i++)
-    {
-        cout << left
-             << setw(10) << results[i].pid
-             << setw(10) << results[i].arrival
-             << setw(10) << results[i].burst
-             << setw(10) << processes[i].getPriority()
-             << setw(10) << results[i].completion
-             << setw(10) << results[i].waiting
-             << setw(10) << results[i].turnaround
-             << endl;
-    }
-
-    cout << fixed << setprecision(2);
-
-    cout << "\nAverage Waiting Time = "
-         << totalWaiting / n << endl;
-
-    cout << "Average Turnaround Time = "
-         << totalTurnaround / n << endl;
-
-    cout << "Makespan = " << currentTime << endl;
+    return mergeSegments(g);                    // ندمج القطع المتجاورة
 }
 
+// Priority: الرقم الأصغر = أولوية أعلى.
+// preemptive = true  -> أي عملية أعلى أولوية بتقاطع الشغالة فورًا
+// preemptive = false -> العملية الشغالة بتكمل لحد ما تخلص
+vector<Segment> Scheduler::priorityScheduling(vector<Process>& procs, bool preemptive) {
+    if (procs.empty()) return {};
+    validateBursts(procs);
 
+    int n = static_cast<int>(procs.size());
+    vector<int> rem(n);
+    for (int i = 0; i < n; i++) rem[i] = procs[i].getBurstTime();
+
+    vector<Segment> g;
+    int time = 0, finished = 0, cur = -1;
+
+    while (finished < n) {
+        int best = -1;
+        if (!preemptive && cur != -1) best = cur;           // non-preemptive: كمّل في الشغالة
+        else {
+            for (int i = 0; i < n; i++) {
+                if (rem[i] <= 0 || procs[i].getArrivalTime() > time) continue;
+                if (best == -1 || procs[i].getPriority() < procs[best].getPriority()) best = i;
+                else if (procs[i].getPriority() == procs[best].getPriority()) {
+                    if (i == cur) best = i;                 // التعادل: كمّل في اللي شغال
+                    else if (best != cur && procs[i].getArrivalTime() < procs[best].getArrivalTime()) best = i;
+                }
+            }
+        }
+
+        if (best == -1) {                                   // idle وحدة زمن
+            g.push_back({"IDLE", time, time + 1});
+            cur = -1; time++;
+            continue;
+        }
+
+        g.push_back({procs[best].getPID(), time, time + 1});
+        rem[best]--; time++; cur = best;
+        if (rem[best] == 0) { finished++; cur = -1; }
+    }
+    return mergeSegments(g);
+}
+
+// Round Robin: طابور FIFO، وكل عملية بتاخد الـ CPU لمدة quantum كحد أقصى
+vector<Segment> Scheduler::roundRobin(vector<Process> procs, int q) {
+    if (procs.empty()) return {};
+    if (q <= 0)
+        throw invalid_argument("Time quantum must be positive.");
+    validateBursts(procs);
+
+    stable_sort(procs.begin(), procs.end(),
+        [](Process a, Process b) { return a.getArrivalTime() < b.getArrivalTime(); });
+
+    int n = static_cast<int>(procs.size());
+    vector<int> rem(n);
+    for (int i = 0; i < n; i++) rem[i] = procs[i].getBurstTime();
+
+    queue<int> rq;
+    vector<Segment> g;
+    int time = 0, next = 0, finished = 0;
+
+    // بتدخل الطابور أي عملية وصلت لحد الوقت الحالي
+    auto admit = [&]() {
+        while (next < n && procs[next].getArrivalTime() <= time) rq.push(next++);
+    };
+
+    while (finished < n) {
+        admit();
+        if (rq.empty()) {                                   // idle لحد أقرب وصول
+            int t = procs[next].getArrivalTime();
+            g.push_back({"IDLE", time, t});
+            time = t;
+            continue;
+        }
+
+        int i = rq.front(); rq.pop();
+        int run = min(q, rem[i]);
+        g.push_back({procs[i].getPID(), time, time + run});
+        time += run; rem[i] -= run;
+
+        admit();                                            // اللي وصل أثناء التنفيذ يدخل قبل العملية المقاطَعة
+        if (rem[i] > 0) rq.push(i); else finished++;
+    }
+    return mergeSegments(g);
+}

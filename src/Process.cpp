@@ -10,22 +10,22 @@ Process::Process(string id, int arrival, int burst,
     priority = processPriority;
 }
 
-string Process::getPID()
+string Process::getPID() const
 {
     return pid;
 }
 
-int Process::getArrivalTime()
+int Process::getArrivalTime() const
 {
     return arrivalTime;
 }
 
-int Process::getBurstTime()
+int Process::getBurstTime() const
 {
     return burstTime;
 }
 
-int Process::getPriority()
+int Process::getPriority() const
 {
     return priority;
 }

@@ -17,13 +17,13 @@ public:
     Process(string id, int arrival, int burst,
             int processPriority = 0);
 
-    string getPID();
+    string getPID() const;
 
-    int getArrivalTime();
+    int getArrivalTime() const;
 
-    int getBurstTime();
-
-    int getPriority();
+    int getBurstTime() const;
+    
+    int getPriority() const;
 
     void setArrivalTime(int arrival);
 
