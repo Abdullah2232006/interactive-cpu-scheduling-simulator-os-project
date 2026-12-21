@@ -35,6 +35,6 @@ int main()
     const vector<Segment> timeLine = scheduler.fcfs(processes);
     printGanttChart(timeLine);
     printResults(calculateResults(processes, timeLine));
-
+system("pause");
     return 0;
 }

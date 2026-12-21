@@ -203,5 +203,6 @@ vector<Segment> Scheduler::roundRobin(vector<Process> procs, int q) {
         admit();                                            // اللي وصل أثناء التنفيذ يدخل قبل العملية المقاطَعة
         if (rem[i] > 0) rq.push(i); else finished++;
     }
+    system("pause");
     return mergeSegments(g);
 }

@@ -250,6 +250,6 @@ int main() {
             cout << "[Error] Unknown command. Type 'help' to see valid commands." << endl;
         }
     }
-
+system("pause");
     return 0;
 }

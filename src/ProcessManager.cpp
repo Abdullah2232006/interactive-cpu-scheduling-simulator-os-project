@@ -123,5 +123,6 @@ void ProcessManager::displayProcesses()
 
 vector<Process> ProcessManager::getProcesses() const
 {
+    system("pause");
     return processes;
 }

@@ -132,11 +132,11 @@ void printGanttChart(const vector<Segment>& timeline) {
     }
 
     cout << borders << '\n' << labels << '\n' << borders << '\n';
-    for (const auto& segment : timeline)
-        cout << left << setw(8) << segment.start;
-    cout << timeline.back().end << "\n";
+    for (size_t i = 0; i < timeline.size(); ++i) {
+    cout << left << setw(widths[i] + 1) << timeline[i].start;
 }
-
+cout << timeline.back().end << '\n';
+}
 // Prints the per-process results table, then the averages and scheduling data.
 void printResults(const ScheduleReport& report) {
     cout << "\n" << left
