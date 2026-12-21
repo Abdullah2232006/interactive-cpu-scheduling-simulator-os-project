@@ -7,9 +7,6 @@
 #include <string>
 #include <vector>
 
-// قطعة تنفيذ واحدة. pid = "IDLE" معناها إن الـ CPU idle
-struct Segment { string pid; int start; int end; };
-
 // بتدمج القطع المتجاورة لنفس العملية (هنحتاجها في SRTF وRR)
 vector<Segment> Scheduler::mergeSegments(const vector<Segment>& in) {
     vector<Segment> out;

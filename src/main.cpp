@@ -30,14 +30,14 @@ int main()
     vector<Process> processes = manager.getProcesses();
 
     // Run Non-preemptive Priority
-    cout << "\nRunning Non-preemptive Priority...\n";
+    cout << "\nRunning FCFS...\n";
 
-    scheduler.runPriorityNonPreemptive(processes);
+    scheduler.fcfs(processes);
 
     // Run Preemptive Priority
-    cout << "\nRunning Preemptive Priority...\n";
+    cout << "\nRunning SJF...\n";
 
-    scheduler.runPriorityPreemptive(processes);
+    scheduler.sjf(processes);
 
     return 0;
 }
