@@ -11,27 +11,10 @@
 
 using namespace std;
 
-// =============================================================
-// 1. Process Struct: Simple data container for a single process
-// =============================================================
-struct Process {
-    string pid;             // Automatic Process ID (P1, P2, ...)
-    int idNum;              // Numeric ID
-    int arrivalTime;        // Arrival Time (AT)
-    int burstTime;          // Burst Time (BT)
-    int priority = 0;       // Priority (optional, default = 0)
-
-    // Fields to be filled later by the Scheduling Algorithms team:
-    int completionTime = 0;
-    int turnaroundTime = 0;
-    int waitingTime = 0;
-};
-
 
 // =============================================================
-// 2. Global Vector & Simple Functions (No Class)
+// 1. Global Vector & Simple Functions (No Class)
 // =============================================================
-vector<Process> processes;        // Dynamic vector to store processes
 int nextId = 1;                   // Counter for automatic IDs (P1, P2, ...)
 
 
@@ -46,13 +29,22 @@ string toLower(string s) {
 
 void printHelp() {
     cout << endl;
-    cout << "Process Management Commands:" << endl;
+    cout << "Welcome to the scheduling algorithm simulator." << endl;
+    cout << "Process Management & Scheduling Algorithms Commands:" << endl;
     cout << "  add process <arrival> <burst> [priority]     - Add a new process" << endl;
     cout << "  delete process <id>                          - Delete a process (e.g., P1)" << endl;
     cout << "  modify process <id> <new_at> <new_bt> [prio] - Modify process attributes" << endl;
     cout << "  set priority <id> <priority>                 - Set process priority" << endl;
     cout << "  display processes                            - Show all processes" << endl;
-    cout << "  help | exit                                  - Show help or exit" << endl;
+    
+    cout << "  run FCFS                                     - Run First-Come, First-Served scheduling" << endl;
+    cout << "  run SJF                                      - Run Shortest Job First scheduling" << endl;
+    cout << "  run SRTF                                     - Run Shortest Remaining Time First scheduling" << endl;
+    cout << "  run Priority                                 - Run Priority scheduling" << endl;
+    cout << "  run RR <quantum>                             - Run Round Robin scheduling with the specified quantum" << endl;
+
+    cout << "help\n";
+    cout << "exit\n";
     cout << endl;
 }
 
@@ -62,6 +54,7 @@ void printHelp() {
 // =============================================================
 int runCLI() {
     ProcessManager manager;
+    Scheduler scheduler;
 
 
     string line;
@@ -133,6 +126,69 @@ int runCLI() {
                 manager.displayProcesses();
             } else {
                 cout << "[Error] Usage: display processes" << endl;
+            }
+        }
+        else if (cmd == "run") {
+            string algo;
+            ss >> algo;
+            algo = toLower(algo);
+
+            if (algo == "") {
+                cout << "[Error] Usage: run <FCFS|SJF|SRTF|Priority|RR> [options]" << endl;
+                continue;
+            }
+
+            vector<Process> processes = manager.getProcesses();
+            if (processes.empty()) {
+                cout << "[INFO] No processes available!" << endl;
+                continue;
+            }
+
+            try {
+                vector<Segment> timeline;
+                if (algo == "fcfs") {
+                    cout << "\n--- FCFS ---\n";
+                    timeline = scheduler.fcfs(processes);
+                }
+                else if (algo == "sjf") {
+                    cout << "\n--- SJF ---\n";
+                    timeline = scheduler.sjf(processes);
+                }
+                else if (algo == "srtf") {
+                    cout << "\n--- SRTF ---\n";
+                    timeline = scheduler.srtf(processes);
+                }
+                else if (algo == "priority") {
+                    string mode;
+                    ss >> mode;
+                    mode = toLower(mode);
+                    bool preemptive = (mode == "p" || mode == "preemptive");
+                    if (mode != "" && !preemptive && mode != "np" && mode != "non-preemptive") {
+                        cout << "[Error] Usage: run Priority [np|p]" << endl;
+                        continue;
+                    }
+                    cout << "\n--- Priority (" << (preemptive ? "Preemptive" : "Non-Preemptive") << ") ---\n";
+                    timeline = scheduler.priorityScheduling(processes, preemptive);
+                }
+                else if (algo == "rr") {
+                    int quantum;
+                    if (!(ss >> quantum) || quantum <= 0) {
+                        cout << "[Error] Usage: run RR <positive_quantum>" << endl;
+                        continue;
+                    }
+                    cout << "\n--- Round Robin (q=" << quantum << ") ---\n";
+                    timeline = scheduler.roundRobin(processes, quantum);
+                }
+                else {
+                    cout << "[Error] Unknown algorithm '" << algo << "'. Use: FCFS, SJF, SRTF, Priority, RR" << endl;
+                    continue;
+                }
+
+                printGanttChart(timeline);
+                printResults(calculateResults(processes, timeline));
+            }
+            catch (const exception& e) {
+                cout << "[Error] " << e.what() << endl;
             }
         }
         else {

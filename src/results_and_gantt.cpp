@@ -1,4 +1,4 @@
-#include <algorithm>
+﻿#include <algorithm>
 #include <cassert>
 #include <cstdlib>
 #include <iomanip>
@@ -8,24 +8,10 @@
 #include <unordered_map>
 #include <unordered_set>
 #include <vector>
-#include "Scheduler.h"
+#include "Results.h"
 
 using namespace std;
 
-struct ProcessResult {
-    Process process;
-    int completionTime;
-    int turnaroundTime;
-    int waitingTime;
-};
-
-struct ScheduleReport {
-    vector<ProcessResult> results;
-    double averageWaitingTime = 0.0;
-    double averageTurnaroundTime = 0.0;
-    int makespan = 0;
-    int contextSwitches = 0;
-};
 
 // Calculates CT, TAT, and WT from the execution timeline, plus the averages and schedule length.
 ScheduleReport calculateResults(const vector<Process>& processes,
@@ -138,7 +124,7 @@ void printGanttChart(const vector<Segment>& timeline) {
 cout << timeline.back().end << '\n';
 }
 // Prints the per-process results table, then the averages and scheduling data.
-void printResults(const ScheduleReport& report) {
+void printResults(const ScheduleReport& report, bool /*showFinalResults*/) {
     cout << "\n" << left
          << setw(10) << "PID" << setw(8) << "AT"
          << setw(8) << "BT" << setw(8) << "CT"
