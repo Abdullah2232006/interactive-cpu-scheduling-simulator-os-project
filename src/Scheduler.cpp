@@ -49,7 +49,6 @@ vector<Segment> Scheduler::fcfs(vector<Process> procs) {
     return mergeSegments(g);
 }
 
-
 // SJF: لما الـ CPU يفضى، يختار أقصر Burst من العمليات اللي وصلت. ومحدش بيقاطع.
 vector<Segment> Scheduler::sjf(vector<Process>& procs) {
     if (procs.empty()) return {};
@@ -189,6 +188,7 @@ vector<Segment> Scheduler::roundRobin(vector<Process> procs, int q) {
     while (finished < n) {
         admit();
         if (rq.empty()) {                                   // idle لحد أقرب وصول
+            if (next >= n) break;                           // حماية إضافية: مفيش حد في الطابور ومفيش وصل
             int t = procs[next].getArrivalTime();
             g.push_back({"IDLE", time, t});
             time = t;
