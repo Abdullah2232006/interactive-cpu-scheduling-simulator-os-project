@@ -4,6 +4,7 @@
 
 #include "ProcessManager.h"
 #include "Scheduler.h"
+#include "results_and_gantt.cpp"
 
 using namespace std;
 
@@ -26,17 +27,14 @@ int main()
     // Create Scheduler
     Scheduler scheduler;
 
+
     vector<Process> processes = manager.getProcesses();
 
     // Run Non-preemptive Priority
     cout << "\nRunning FCFS...\n";
-
-    scheduler.fcfs(processes);
-
-    // Run Preemptive Priority
-    cout << "\nRunning SJF...\n";
-
-    scheduler.sjf(processes);
+    const vector<Segment> timeLine = scheduler.fcfs(processes);
+    printGanttChart(timeLine);
+    printResults(calculateResults(processes, timeLine));
 
     return 0;
 }
