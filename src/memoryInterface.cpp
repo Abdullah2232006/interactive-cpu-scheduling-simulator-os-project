@@ -3,6 +3,7 @@
 #include <string>
 #include <cctype>
 #include "Memory.h"
+#include "Tui.h"
 
 // Helper: Convert string to lowercase (static to avoid colliding with schedulingInterface.cpp)
 static std::string memToLower(std::string s) {
@@ -24,6 +25,7 @@ static void printMemoryHelp() {
     std::cout << "  run WorstFit                   - Run Worst Fit allocation" << std::endl;
     std::cout << "  compare                        - Compare First Fit, Best Fit, and Worst Fit" << std::endl;
     std::cout << "  clear                          - Clear all blocks and requests" << std::endl;
+    std::cout << "  cls                            - Clear the screen" << std::endl;
     std::cout << "  help | back | exit             - Show help or return to main menu" << std::endl;
     std::cout << std::endl;
 }
@@ -33,13 +35,12 @@ int runMemoryCLI() {
     MemoryManager mem;
     std::string line;
 
-    std::cout << "=====================================================" << std::endl;
-    std::cout << "   CPU-SIM: Memory Allocation                        " << std::endl;
-    std::cout << "   Type 'help' to see available commands.            " << std::endl;
-    std::cout << "=====================================================" << std::endl << std::endl;
+    tui::clearScreen();
+    tui::printBanner("CPU-SIM: Memory Allocation",
+                     "Type 'help' for commands | 'cls' to clear | 'back' for menu");
 
     while (true) {
-        std::cout << "CPU-SIM [MEM]> ";
+        std::cout << tui::BOLD << tui::MAGENTA << "CPU-SIM [MEM]> " << tui::RESET;
         if (!std::getline(std::cin, line)) break;
 
         std::stringstream ss(line);
@@ -50,8 +51,13 @@ int runMemoryCLI() {
         if (cmd.empty()) continue;
 
         if (cmd == "exit" || cmd == "back") {
-            std::cout << "Returning to main menu..." << std::endl;
+            std::cout << tui::DIM << "Returning to main menu..." << tui::RESET << std::endl;
             break;
+        }
+        else if (cmd == "cls") {
+            tui::clearScreen();
+            tui::printBanner("CPU-SIM: Memory Allocation",
+                             "Type 'help' for commands | 'cls' to clear | 'back' for menu");
         }
         else if (cmd == "help") {
             printMemoryHelp();
@@ -60,27 +66,27 @@ int runMemoryCLI() {
             std::string type;
             int size = 0;
             if (!(ss >> type >> size)) {
-                std::cout << "[Error] Usage: add block <size> | add request <size>" << std::endl;
+                tui::printError("Usage: add block <size> | add request <size>");
                 continue;
             }
             type = memToLower(type);
             if (size <= 0) {
-                std::cout << "[Error] Size must be positive." << std::endl;
+                tui::printError("Size must be positive.");
                 continue;
             }
 
             if (type == "block") {
                 int id = mem.nextBlock++;
                 mem.blocks.push_back({id, size});
-                std::cout << "[OK] Block B" << id << " added (Size=" << size << ")" << std::endl;
+                tui::printOk("Block B" + std::to_string(id) + " added (Size=" + std::to_string(size) + ")");
             }
             else if (type == "request") {
                 int id = mem.nextReq++;
                 mem.reqs.push_back({id, size});
-                std::cout << "[OK] Request R" << id << " added (Size=" << size << ")" << std::endl;
+                tui::printOk("Request R" + std::to_string(id) + " added (Size=" + std::to_string(size) + ")");
             }
             else {
-                std::cout << "[Error] Usage: add block <size> | add request <size>" << std::endl;
+                tui::printError("Usage: add block <size> | add request <size>");
             }
         }
         else if (cmd == "display") {
@@ -88,12 +94,12 @@ int runMemoryCLI() {
             ss >> type;
             if (memToLower(type) == "memory") {
                 if (mem.blocks.empty() && mem.reqs.empty()) {
-                    std::cout << "[INFO] No memory blocks or requests registered." << std::endl;
+                    tui::printInfo("No memory blocks or requests registered.");
                 } else {
                     printMemoryState(mem);
                 }
             } else {
-                std::cout << "[Error] Usage: display memory" << std::endl;
+                tui::printError("Usage: display memory");
             }
         }
         else if (cmd == "run") {
@@ -106,16 +112,16 @@ int runMemoryCLI() {
             else if (stratArg == "bestfit") strat = "BESTFIT";
             else if (stratArg == "worstfit") strat = "WORSTFIT";
             else {
-                std::cout << "[Error] Usage: run <FirstFit|BestFit|WorstFit>" << std::endl;
+                tui::printError("Usage: run <FirstFit|BestFit|WorstFit>");
                 continue;
             }
 
             if (mem.blocks.empty()) {
-                std::cout << "[INFO] No memory blocks available!" << std::endl;
+                tui::printInfo("No memory blocks available!");
                 continue;
             }
             if (mem.reqs.empty()) {
-                std::cout << "[INFO] No memory requests available!" << std::endl;
+                tui::printInfo("No memory requests available!");
                 continue;
             }
 
@@ -123,21 +129,21 @@ int runMemoryCLI() {
         }
         else if (cmd == "compare") {
             if (mem.blocks.empty()) {
-                std::cout << "[INFO] No memory blocks available!" << std::endl;
+                tui::printInfo("No memory blocks available!");
                 continue;
             }
             if (mem.reqs.empty()) {
-                std::cout << "[INFO] No memory requests available!" << std::endl;
+                tui::printInfo("No memory requests available!");
                 continue;
             }
             printMemCompare(mem);
         }
         else if (cmd == "clear") {
             mem = MemoryManager{};
-            std::cout << "[OK] Memory blocks and requests cleared." << std::endl;
+            tui::printOk("Memory blocks and requests cleared.");
         }
         else {
-            std::cout << "[Error] Unknown command. Type 'help' to see valid commands." << std::endl;
+            tui::printError("Unknown command. Type 'help' to see valid commands.");
         }
     }
 

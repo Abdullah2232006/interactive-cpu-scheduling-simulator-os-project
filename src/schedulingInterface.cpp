@@ -8,6 +8,7 @@
 #include "Process.h"
 #include "Results.h"
 #include "ProcessManager.h"
+#include "Tui.h"
 
 using namespace std;
 
@@ -43,8 +44,9 @@ void printHelp() {
     cout << "  run Priority                                 - Run Priority scheduling" << endl;
     cout << "  run RR <quantum>                             - Run Round Robin scheduling with the specified quantum" << endl;
 
-    cout << "help\n";
-    cout << "exit\n";
+    cout << "  cls / clear                                  - Clear the screen\n";
+    cout << "  help                                         - Show this help menu\n";
+    cout << "  exit                                         - Return to main menu\n";
     cout << endl;
 }
 
@@ -59,13 +61,12 @@ int runCLI() {
 
     string line;
 
-    cout << "=====================================================" << endl;
-    cout << "   CPU-SIM: Process Management                       " << endl;
-    cout << "   Type 'help' to see available commands.            " << endl;
-    cout << "=====================================================" << endl << endl;
+    tui::clearScreen();
+    tui::printBanner("CPU-SIM: Process Scheduling",
+                     "Type 'help' for commands | 'cls' to clear | 'exit' for menu");
 
     while (true) {
-        cout << "CPU-SIM> ";
+        cout << tui::BOLD << tui::CYAN << "CPU-SIM> " << tui::RESET;
         if (!getline(cin, line)) break;
 
         stringstream ss(line);
@@ -76,8 +77,13 @@ int runCLI() {
         if (cmd == "") continue;
 
         if (cmd == "exit") {
-            cout << "Exiting..." << endl;
+            cout << tui::DIM << "Returning to main menu..." << tui::RESET << endl;
             break;
+        }
+        else if (cmd == "cls" || cmd == "clear") {
+            tui::clearScreen();
+            tui::printBanner("CPU-SIM: Process Scheduling",
+                             "Type 'help' for commands | 'cls' to clear | 'exit' for menu");
         }
         else if (cmd == "help") {
             printHelp();
@@ -86,12 +92,12 @@ int runCLI() {
             string type;
             ss >> type;
             if (toLower(type) != "process") {
-                cout << "[Error] Usage: add process <arrival_time> <burst_time> [priority]" << endl;
+                tui::printError("Usage: add process <arrival_time> <burst_time> [priority]");
                 continue;
             }
             int at, bt, prio = 0;
             if (!(ss >> at >> bt)) {
-                cout << "[Error] Invalid input. Usage: add process <arrival_time> <burst_time> [priority]" << endl;
+                tui::printError("Invalid input. Usage: add process <arrival_time> <burst_time> [priority]");
                 continue;
             }
             ss >> prio;
@@ -102,7 +108,7 @@ int runCLI() {
             string type, id;
             ss >> type >> id;
             if (toLower(type) != "process" || id == "") {
-                cout << "[Error] Usage: delete process <process_id>" << endl;
+                tui::printError("Usage: delete process <process_id>");
                 continue;
             }
             manager.deleteProcess(id);
@@ -112,7 +118,7 @@ int runCLI() {
             int at, bt, prio;
             ss >> type >> id;
             if (toLower(type) != "process" || id == "" || !(ss >> at >> bt)) {
-                cout << "[Error] Usage: modify process <process_id> <new_arrival> <new_burst> [new_priority]" << endl;
+                tui::printError("Usage: modify process <process_id> <new_arrival> <new_burst> [new_priority]");
                 continue;
             }
             prio = 0;
@@ -125,7 +131,7 @@ int runCLI() {
             if (toLower(type) == "processes") {
                 manager.displayProcesses();
             } else {
-                cout << "[Error] Usage: display processes" << endl;
+                tui::printError("Usage: display processes");
             }
         }
         else if (cmd == "run") {
@@ -134,28 +140,28 @@ int runCLI() {
             algo = toLower(algo);
 
             if (algo == "") {
-                cout << "[Error] Usage: run <FCFS|SJF|SRTF|Priority|RR> [options]" << endl;
+                tui::printError("Usage: run <FCFS|SJF|SRTF|Priority|RR> [options]");
                 continue;
             }
 
             vector<Process> processes = manager.getProcesses();
             if (processes.empty()) {
-                cout << "[INFO] No processes available!" << endl;
+                tui::printInfo("No processes available!");
                 continue;
             }
 
             try {
                 vector<Segment> timeline;
                 if (algo == "fcfs") {
-                    cout << "\n--- FCFS ---\n";
+                    cout << "\n" << tui::BOLD << tui::CYAN << "--- FCFS ---" << tui::RESET << "\n";
                     timeline = scheduler.fcfs(processes);
                 }
                 else if (algo == "sjf") {
-                    cout << "\n--- SJF ---\n";
+                    cout << "\n" << tui::BOLD << tui::CYAN << "--- SJF ---" << tui::RESET << "\n";
                     timeline = scheduler.sjf(processes);
                 }
                 else if (algo == "srtf") {
-                    cout << "\n--- SRTF ---\n";
+                    cout << "\n" << tui::BOLD << tui::CYAN << "--- SRTF ---" << tui::RESET << "\n";
                     timeline = scheduler.srtf(processes);
                 }
                 else if (algo == "priority") {
@@ -164,23 +170,27 @@ int runCLI() {
                     mode = toLower(mode);
                     bool preemptive = (mode == "p" || mode == "preemptive");
                     if (mode != "" && !preemptive && mode != "np" && mode != "non-preemptive") {
-                        cout << "[Error] Usage: run Priority [np|p]" << endl;
+                        tui::printError("Usage: run Priority [np|p]");
                         continue;
                     }
-                    cout << "\n--- Priority (" << (preemptive ? "Preemptive" : "Non-Preemptive") << ") ---\n";
+                    cout << "\n" << tui::BOLD << tui::CYAN
+                         << "--- Priority (" << (preemptive ? "Preemptive" : "Non-Preemptive") << ") ---"
+                         << tui::RESET << "\n";
                     timeline = scheduler.priorityScheduling(processes, preemptive);
                 }
                 else if (algo == "rr") {
                     int quantum;
                     if (!(ss >> quantum) || quantum <= 0) {
-                        cout << "[Error] Usage: run RR <positive_quantum>" << endl;
+                        tui::printError("Usage: run RR <positive_quantum>");
                         continue;
                     }
-                    cout << "\n--- Round Robin (q=" << quantum << ") ---\n";
+                    cout << "\n" << tui::BOLD << tui::CYAN
+                         << "--- Round Robin (q=" << quantum << ") ---"
+                         << tui::RESET << "\n";
                     timeline = scheduler.roundRobin(processes, quantum);
                 }
                 else {
-                    cout << "[Error] Unknown algorithm '" << algo << "'. Use: FCFS, SJF, SRTF, Priority, RR" << endl;
+                    tui::printError("Unknown algorithm '" + algo + "'. Use: FCFS, SJF, SRTF, Priority, RR");
                     continue;
                 }
 
@@ -188,13 +198,12 @@ int runCLI() {
                 printResults(calculateResults(processes, timeline));
             }
             catch (const exception& e) {
-                cout << "[Error] " << e.what() << endl;
+                tui::printError(e.what());
             }
         }
         else {
-            cout << "[Error] Unknown command. Type 'help' to see valid commands." << endl;
+            tui::printError("Unknown command. Type 'help' to see valid commands.");
         }
     }
-    system("pause");
     return 0;
 }
