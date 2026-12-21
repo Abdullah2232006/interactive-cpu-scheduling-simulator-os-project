@@ -9,7 +9,6 @@
 #include <unordered_set>
 #include <vector>
 #include "Scheduler.h"
-#include "Process.h"
 
 using namespace std;
 
@@ -133,13 +132,13 @@ void printGanttChart(const vector<Segment>& timeline) {
     }
 
     cout << borders << '\n' << labels << '\n' << borders << '\n';
-    for (const auto& segment : timeline)
-        cout << left << setw(8) << segment.start;
-    cout << timeline.back().end << "\n";
+    for (size_t i = 0; i < timeline.size(); ++i) {
+    cout << left << setw(widths[i] + 1) << timeline[i].start;
 }
-
+cout << timeline.back().end << '\n';
+}
 // Prints the per-process results table, then the averages and scheduling data.
-void printResults(const ScheduleReport& report, bool showFinalResults = true) {
+void printResults(const ScheduleReport& report) {
     cout << "\n" << left
          << setw(10) << "PID" << setw(8) << "AT"
          << setw(8) << "BT" << setw(8) << "CT"
@@ -152,13 +151,11 @@ void printResults(const ScheduleReport& report, bool showFinalResults = true) {
              << setw(8) << row.waitingTime
              << setw(8) << row.turnaroundTime << '\n';
     }
-    if (showFinalResults) {
-        cout << fixed << setprecision(2)
-            << "Average WT  = " << report.averageWaitingTime << '\n'
-            << "Average TAT = " << report.averageTurnaroundTime << '\n'
-            << "Makespan    = " << report.makespan << " time units\n"
-            << "Context switches = " << report.contextSwitches << '\n';
-    }
+    cout << fixed << setprecision(2)
+         << "Average WT  = " << report.averageWaitingTime << '\n'
+         << "Average TAT = " << report.averageTurnaroundTime << '\n'
+         << "Makespan    = " << report.makespan << " time units\n"
+         << "Context switches = " << report.contextSwitches << '\n';
 }
 
 // Tests based on the FCFS example in the project proposal, plus an idle-period test.
@@ -191,17 +188,17 @@ void printResults(const ScheduleReport& report, bool showFinalResults = true) {
 #ifndef RESULTS_MODULE_NO_MAIN
 // int main() {
 //     runTests();
-    // cout << "All tests passed.\n\nExample FCFS Gantt chart:\n";
-    // const vector<Process> processes = {
-    //     {"P1", 0, 5}, {"P2", 2, 3}, {"P3", 1, 5}
-    // };
-    // const vector<Segment> timeline = {
-    //     {"P1", 0, 5}, {"P3", 5, 10}, {"P2", 10, 13}
-    // };
-    // printGanttChart(timeline);
-    // printResults(calculateResults(processes, timeline));
+//     cout << "All tests passed.\n\nExample FCFS Gantt chart:\n";
+//     const vector<Process> processes = {
+//         {"P1", 0, 5}, {"P2", 2, 3}, {"P3", 1, 5}
+//     };
+//     const vector<Segment> timeline = {
+//         {"P1", 0, 5}, {"P3", 5, 10}, {"P2", 10, 13}
+//     };
+//     printGanttChart(timeline);
+//     printResults(calculateResults(processes, timeline));
 
-    // system("pause");
+//     system("pause");
 //     return 0;
 // }
 #endif
