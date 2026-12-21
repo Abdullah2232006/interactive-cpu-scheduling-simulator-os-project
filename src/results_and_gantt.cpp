@@ -1,6 +1,10 @@
+// results_and_gantt.cpp — نسخة متكاملة تستخدم نفس أنواع الريبو (Process.h + Scheduler.h)
+// التغييرات عن النسخة الأصلية:
+//   1) شيلنا الـ struct المحلي Process/Segment — بناخد النوعين من Process.h و Scheduler.h
+//   2) قراءة الحقول بgettiGetters (getPID/getArrivalTime/getBurstTime) لأن العملية encapsulated
+//   3) شيلنا system("pause") من الـ main التجريبي — الإدخال/الإخراج مسؤولية الـ CLI
 #include <algorithm>
 #include <cassert>
-#include <cstdlib>
 #include <iomanip>
 #include <iostream>
 #include <stdexcept>
@@ -8,34 +12,10 @@
 #include <unordered_map>
 #include <unordered_set>
 #include <vector>
+
+#include "Results.h"
+
 using namespace std;
-
-struct Process {
-    string pid;
-    int arrivalTime;
-    int burstTime;
-};
-
-struct Segment {
-    string pid; // Use "IDLE" when the processor is idle.
-    int start;
-    int end;
-};
-
-struct ProcessResult {
-    Process process;
-    int completionTime;
-    int turnaroundTime;
-    int waitingTime;
-};
-
-struct ScheduleReport {
-    vector<ProcessResult> results;
-    double averageWaitingTime = 0.0;
-    double averageTurnaroundTime = 0.0;
-    int makespan = 0;
-    int contextSwitches = 0;
-};
 
 // Calculates CT, TAT, and WT from the execution timeline, plus the averages and schedule length.
 ScheduleReport calculateResults(const vector<Process>& processes,
@@ -46,11 +26,11 @@ ScheduleReport calculateResults(const vector<Process>& processes,
 
     unordered_map<string, Process> processById;
     for (const auto& process : processes) {
-        if (process.pid.empty() || process.pid == "IDLE")
+        if (process.getPID().empty() || process.getPID() == "IDLE")
             throw invalid_argument("Invalid process identifier.");
-        if (process.arrivalTime < 0 || process.burstTime <= 0)
+        if (process.getArrivalTime() < 0 || process.getBurstTime() <= 0)
             throw invalid_argument("Arrival time must be non-negative and burst time must be positive.");
-        if (!processById.emplace(process.pid, process).second)
+        if (!processById.emplace(process.getPID(), process).second)
             throw invalid_argument("Duplicate process identifier found.");
     }
 
@@ -71,7 +51,7 @@ ScheduleReport calculateResults(const vector<Process>& processes,
             const auto it = processById.find(segment.pid);
             if (it == processById.end())
                 throw invalid_argument("Gantt chart contains an unregistered process: " + segment.pid);
-            if (segment.start < it->second.arrivalTime)
+            if (segment.start < it->second.getArrivalTime())
                 throw invalid_argument("A process started before its arrival time: " + segment.pid);
 
             // A context switch is counted as a direct transition between two different processes.
@@ -95,21 +75,20 @@ ScheduleReport calculateResults(const vector<Process>& processes,
     double totalTAT = 0.0;
 
     for (const auto& process : processes) {
-        if (!seen.count(process.pid))
-            throw invalid_argument("The process has no execution segment: " + process.pid);
-        if (executedTimes.at(process.pid) != process.burstTime)
-            throw invalid_argument("Total execution time of the process does not match its Burst Time: " + process.pid);
-        const int completion = completionTimes.at(process.pid);
-        const int turnaround = completion - process.arrivalTime;
-        const int waiting = turnaround - process.burstTime;
+        if (!seen.count(process.getPID()))
+            throw invalid_argument("The process has no execution segment: " + process.getPID());
+        if (executedTimes.at(process.getPID()) != process.getBurstTime())
+            throw invalid_argument("Total execution time of the process does not match its Burst Time: " + process.getPID());
+        const int completion = completionTimes.at(process.getPID());
+        const int turnaround = completion - process.getArrivalTime();
+        const int waiting = turnaround - process.getBurstTime();
         if (waiting < 0)
-            throw invalid_argument("Execution duration in the chart does not match the process duration: " + process.pid);
+            throw invalid_argument("Execution duration in the chart does not match the process duration: " + process.getPID());
 
         report.results.push_back({process, completion, turnaround, waiting});
         totalWT += waiting;
         totalTAT += turnaround;
     }
-
     report.averageWaitingTime = totalWT / processes.size();
     report.averageTurnaroundTime = totalTAT / processes.size();
     return report;
@@ -150,9 +129,9 @@ void printResults(const ScheduleReport& report) {
          << setw(8) << "BT" << setw(8) << "CT"
          << setw(8) << "WT" << setw(8) << "TAT" << '\n';
     for (const auto& row : report.results) {
-        cout << setw(10) << row.process.pid
-             << setw(8) << row.process.arrivalTime
-             << setw(8) << row.process.burstTime
+        cout << setw(10) << row.process.getPID()
+             << setw(8) << row.process.getArrivalTime()
+             << setw(8) << row.process.getBurstTime()
              << setw(8) << row.completionTime
              << setw(8) << row.waitingTime
              << setw(8) << row.turnaroundTime << '\n';
@@ -167,7 +146,7 @@ void printResults(const ScheduleReport& report) {
 // Tests based on the FCFS example in the project proposal, plus an idle-period test.
 void runTests() {
     const vector<Process> processes = {
-        {"P1", 0, 5}, {"P2", 2, 3}, {"P3", 1, 5}
+        Process("P1", 0, 5), Process("P2", 2, 3), Process("P3", 1, 5)
     };
     const vector<Segment> chart = {
         {"P1", 0, 5}, {"P3", 5, 10}, {"P2", 10, 13}
@@ -183,7 +162,7 @@ void runTests() {
     assert(report.averageWaitingTime > 3.99 && report.averageWaitingTime < 4.01);
     assert(report.averageTurnaroundTime > 8.32 && report.averageTurnaroundTime < 8.34);
 
-    const vector<Process> withIdle = {{"P1", 2, 2}};
+    const vector<Process> withIdle = {Process("P1", 2, 2)};
     const vector<Segment> idleChart = {{"IDLE", 0, 2}, {"P1", 2, 4}};
     const auto idleReport = calculateResults(withIdle, idleChart);
     assert(idleReport.results[0].waitingTime == 0);
@@ -192,19 +171,18 @@ void runTests() {
 }
 
 #ifndef RESULTS_MODULE_NO_MAIN
+// main تجريبي مستقل — بيتشيك من البناء الموحد (بنعرّف RESULTS_MODULE_NO_MAIN)
 int main() {
     runTests();
     cout << "All tests passed.\n\nExample FCFS Gantt chart:\n";
     const vector<Process> processes = {
-        {"P1", 0, 5}, {"P2", 2, 3}, {"P3", 1, 5}
+        Process("P1", 0, 5), Process("P2", 2, 3), Process("P3", 1, 5)
     };
     const vector<Segment> timeline = {
         {"P1", 0, 5}, {"P3", 5, 10}, {"P2", 10, 13}
     };
     printGanttChart(timeline);
     printResults(calculateResults(processes, timeline));
-
-    system("pause");
     return 0;
 }
 #endif
