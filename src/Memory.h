@@ -40,152 +40,183 @@ struct MemoryManager {
 
 // Stores the outcome of running an allocation strategy
 struct MemResult {
-    std::vector<int> blockOf;     // Assigned block index for each request (-1 if allocation failed)
-    std::vector<int> leftAfter;   // Remaining free space in the chosen block right after allocation
-    std::vector<int> used;        // Total allocated space inside each block
+    std::vector<int> assignedBlockIndex;   // Assigned block index for each request (-1 if allocation failed)
+    std::vector<int> remainingSpaceAfter;  // Remaining free space in the chosen block right after allocation
+    std::vector<int> usedSpace;            // Total allocated space inside each block
 };
 
 // Runs a memory allocation strategy ("FIRSTFIT", "BESTFIT", or "WORSTFIT")
 // without mutating MemoryManager, and returns the allocation mapping and usage.
-inline MemResult allocate(const MemoryManager& m, const std::string& strat) {
-    int nb = m.blocks.size(), nr = m.reqs.size();
-    MemResult r;
-    r.blockOf.assign(nr, -1);
-    r.leftAfter.assign(nr, 0);
-    r.used.assign(nb, 0);
+inline MemResult allocate(const MemoryManager& memory, const std::string& strategy) {
+    int blockCount = memory.blocks.size();
+    int requestCount = memory.reqs.size();
+    MemResult result;
+    result.assignedBlockIndex.assign(requestCount, -1);
+    result.remainingSpaceAfter.assign(requestCount, 0);
+    result.usedSpace.assign(blockCount, 0);
 
     // Try to place each request one by one using the selected strategy
-    for (int i = 0; i < nr; i++) {
-        int sz = m.reqs[i].size, pick = -1;
+    for (int reqIndex = 0; reqIndex < requestCount; reqIndex++) {
+        int requestSize = memory.reqs[reqIndex].size;
+        int chosenBlockIndex = -1;
 
         // Scan all blocks to find a suitable candidate
-        for (int j = 0; j < nb; j++) {
-            int freeSp = m.blocks[j].size - r.used[j];
-            if (freeSp < sz) continue;                        // Skip blocks without enough free space
-            if (strat == "FIRSTFIT") { pick = j; break; }     // First Fit: take the first block that fits
-            if (pick == -1) { pick = j; continue; }
-            int pickFree = m.blocks[pick].size - r.used[pick];
-            if (strat == "BESTFIT"  && freeSp < pickFree) pick = j;   // Best Fit: smallest sufficient hole
-            if (strat == "WORSTFIT" && freeSp > pickFree) pick = j;   // Worst Fit: largest sufficient hole
+        for (int blockIndex = 0; blockIndex < blockCount; blockIndex++) {
+            int availableSpace = memory.blocks[blockIndex].size - result.usedSpace[blockIndex];
+            if (availableSpace < requestSize) continue;                            // Skip blocks without enough free space
+            if (strategy == "FIRSTFIT") { chosenBlockIndex = blockIndex; break; }  // First Fit: take the first block that fits
+            if (chosenBlockIndex == -1) { chosenBlockIndex = blockIndex; continue; }
+            int chosenAvailableSpace = memory.blocks[chosenBlockIndex].size - result.usedSpace[chosenBlockIndex];
+            if (strategy == "BESTFIT"  && availableSpace < chosenAvailableSpace) chosenBlockIndex = blockIndex;  // Best Fit: smallest sufficient hole
+            if (strategy == "WORSTFIT" && availableSpace > chosenAvailableSpace) chosenBlockIndex = blockIndex;  // Worst Fit: largest sufficient hole
         }
 
         // Commit the request to the chosen block if one was found
-        if (pick != -1) {
-            r.used[pick] += sz;
-            r.blockOf[i] = pick;
-            r.leftAfter[i] = m.blocks[pick].size - r.used[pick];
+        if (chosenBlockIndex != -1) {
+            result.usedSpace[chosenBlockIndex] += requestSize;
+            result.assignedBlockIndex[reqIndex] = chosenBlockIndex;
+            result.remainingSpaceAfter[reqIndex] = memory.blocks[chosenBlockIndex].size - result.usedSpace[chosenBlockIndex];
         }
     }
-    return r;
+    return result;
 }
 
 // Converts an internal strategy key into a human-readable display title
-inline std::string strategyTitle(const std::string& s) {
-    if (s == "FIRSTFIT") return "First Fit";
-    if (s == "BESTFIT")  return "Best Fit";
+inline std::string strategyTitle(const std::string& strategy) {
+    if (strategy == "FIRSTFIT") return "First Fit";
+    if (strategy == "BESTFIT")  return "Best Fit";
     return "Worst Fit";
 }
 
 // Aggregated summary metrics for a single memory allocation run
-struct MemStats { int allocated = 0, failed = 0, totalFree = 0, largest = 0; };
+struct MemStats {
+    int allocatedCount = 0;
+    int failedCount = 0;
+    int totalFreeMemory = 0;
+    int largestFreeHole = 0;
+};
 
 // Computes allocation counts, total remaining free memory, and largest free hole
-inline MemStats memStats(const MemoryManager& m, const MemResult& r) {
-    MemStats s;
+inline MemStats memStats(const MemoryManager& memory, const MemResult& result) {
+    MemStats stats;
 
     // Count succeeded vs. failed requests
-    for (int b : r.blockOf) { if (b >= 0) s.allocated++; else s.failed++; }
+    for (int assignedIndex : result.assignedBlockIndex) {
+        if (assignedIndex >= 0) stats.allocatedCount++;
+        else stats.failedCount++;
+    }
 
     // Sum total free space across all blocks and track the largest single hole
-    for (size_t j = 0; j < m.blocks.size(); j++) {
-        int f = m.blocks[j].size - r.used[j];
-        s.totalFree += f;
-        s.largest = std::max(s.largest, f);
+    for (size_t blockIndex = 0; blockIndex < memory.blocks.size(); blockIndex++) {
+        int freeSpace = memory.blocks[blockIndex].size - result.usedSpace[blockIndex];
+        stats.totalFreeMemory += freeSpace;
+        stats.largestFreeHole = std::max(stats.largestFreeHole, freeSpace);
     }
-    return s;
+    return stats;
 }
 
 // Prints the current list of registered memory blocks and pending requests
-inline void printMemoryState(const MemoryManager& m) {
-    std::vector<int> w = {9, 8};
+inline void printMemoryState(const MemoryManager& memory) {
+    std::vector<int> columnWidths = {9, 8};
 
     // Print Memory Blocks table
-    std::cout << "\nMemory Blocks\n" << border(w) << "\n" << row({"Block", "Size"}, w) << "\n" << border(w) << "\n";
-    for (const auto& b : m.blocks)
-        std::cout << row({"B" + std::to_string(b.id), std::to_string(b.size)}, w) << "\n";
-    std::cout << border(w) << "\n";
+    std::cout << "\nMemory Blocks\n" << border(columnWidths) << "\n"
+              << row({"Block", "Size"}, columnWidths) << "\n" << border(columnWidths) << "\n";
+    for (const auto& block : memory.blocks)
+        std::cout << row({"B" + std::to_string(block.id), std::to_string(block.size)}, columnWidths) << "\n";
+    std::cout << border(columnWidths) << "\n";
 
     // Print Requests table
-    std::cout << "\nRequests\n" << border(w) << "\n" << row({"Request", "Size"}, w) << "\n" << border(w) << "\n";
-    for (const auto& q : m.reqs)
-        std::cout << row({"R" + std::to_string(q.id), std::to_string(q.size)}, w) << "\n";
-    std::cout << border(w) << "\n";
+    std::cout << "\nRequests\n" << border(columnWidths) << "\n"
+              << row({"Request", "Size"}, columnWidths) << "\n" << border(columnWidths) << "\n";
+    for (const auto& request : memory.reqs)
+        std::cout << row({"R" + std::to_string(request.id), std::to_string(request.size)}, columnWidths) << "\n";
+    std::cout << border(columnWidths) << "\n";
 }
 
 // Prints full allocation results: per-request placement, per-block usage, and summary stats
-inline void printMemResult(const MemoryManager& m, const MemResult& r, const std::string& strat) {
-    std::cout << "\nMemory Allocation - " << strategyTitle(strat) << "\n";
+inline void printMemResult(const MemoryManager& memory, const MemResult& result, const std::string& strategy) {
+    std::cout << "\nMemory Allocation - " << strategyTitle(strategy) << "\n";
 
     // 1. Per-request allocation table (shows which block each request received or FAILED)
-    std::vector<int> w1 = {9, 8, 8, 12};
-    std::cout << border(w1) << "\n" << row({"Request", "Size", "Block", "Free After"}, w1) << "\n" << border(w1) << "\n";
-    for (size_t i = 0; i < m.reqs.size(); i++) {
-        bool ok = r.blockOf[i] >= 0;
-        std::cout << row({"R" + std::to_string(m.reqs[i].id), std::to_string(m.reqs[i].size),
-                          ok ? "B" + std::to_string(m.blocks[r.blockOf[i]].id) : "-",
-                          ok ? std::to_string(r.leftAfter[i]) : "FAILED"}, w1) << "\n";
+    std::vector<int> requestTableWidths = {9, 8, 8, 12};
+    std::cout << border(requestTableWidths) << "\n"
+              << row({"Request", "Size", "Block", "Free After"}, requestTableWidths) << "\n"
+              << border(requestTableWidths) << "\n";
+    for (size_t reqIndex = 0; reqIndex < memory.reqs.size(); reqIndex++) {
+        bool isAllocated = result.assignedBlockIndex[reqIndex] >= 0;
+        std::cout << row({"R" + std::to_string(memory.reqs[reqIndex].id),
+                          std::to_string(memory.reqs[reqIndex].size),
+                          isAllocated ? "B" + std::to_string(memory.blocks[result.assignedBlockIndex[reqIndex]].id) : "-",
+                          isAllocated ? std::to_string(result.remainingSpaceAfter[reqIndex]) : "FAILED"},
+                         requestTableWidths) << "\n";
     }
-    std::cout << border(w1) << "\n";
+    std::cout << border(requestTableWidths) << "\n";
 
     // 2. Build comma-separated request lists for each block and size the last column dynamically
-    std::vector<std::string> lists(m.blocks.size());
-    size_t maxLen = 8;
-    for (size_t i = 0; i < m.reqs.size(); i++)
-        if (r.blockOf[i] >= 0) {
-            std::string& l = lists[r.blockOf[i]];
-            l += (l.empty() ? "" : ", ") + ("R" + std::to_string(m.reqs[i].id));
+    std::vector<std::string> assignedRequestsPerBlock(memory.blocks.size());
+    size_t maxRequestsColWidth = 8;
+    for (size_t reqIndex = 0; reqIndex < memory.reqs.size(); reqIndex++)
+        if (result.assignedBlockIndex[reqIndex] >= 0) {
+            std::string& requestList = assignedRequestsPerBlock[result.assignedBlockIndex[reqIndex]];
+            requestList += (requestList.empty() ? "" : ", ") + ("R" + std::to_string(memory.reqs[reqIndex].id));
         }
-    for (auto& l : lists) { if (l.empty()) l = "-"; maxLen = std::max(maxLen, l.size()); }
+    for (auto& requestList : assignedRequestsPerBlock) {
+        if (requestList.empty()) requestList = "-";
+        maxRequestsColWidth = std::max(maxRequestsColWidth, requestList.size());
+    }
 
     // 3. Per-block memory utilization table (Used, Free, and assigned Requests)
-    std::vector<int> w2 = {8, 8, 8, 8, (int)maxLen + 2};
-    std::cout << "\nMemory After Allocation\n" << border(w2) << "\n"
-              << row({"Block", "Size", "Used", "Free", "Requests"}, w2) << "\n" << border(w2) << "\n";
-    for (size_t j = 0; j < m.blocks.size(); j++)
-        std::cout << row({"B" + std::to_string(m.blocks[j].id), std::to_string(m.blocks[j].size),
-                          std::to_string(r.used[j]), std::to_string(m.blocks[j].size - r.used[j]), lists[j]}, w2) << "\n";
-    std::cout << border(w2) << "\n";
+    std::vector<int> blockTableWidths = {8, 8, 8, 8, static_cast<int>(maxRequestsColWidth) + 2};
+    std::cout << "\nMemory After Allocation\n" << border(blockTableWidths) << "\n"
+              << row({"Block", "Size", "Used", "Free", "Requests"}, blockTableWidths) << "\n"
+              << border(blockTableWidths) << "\n";
+    for (size_t blockIndex = 0; blockIndex < memory.blocks.size(); blockIndex++)
+        std::cout << row({"B" + std::to_string(memory.blocks[blockIndex].id),
+                          std::to_string(memory.blocks[blockIndex].size),
+                          std::to_string(result.usedSpace[blockIndex]),
+                          std::to_string(memory.blocks[blockIndex].size - result.usedSpace[blockIndex]),
+                          assignedRequestsPerBlock[blockIndex]},
+                         blockTableWidths) << "\n";
+    std::cout << border(blockTableWidths) << "\n";
 
     // 4. Overall allocation summary metrics
-    MemStats s = memStats(m, r);
-    std::vector<int> w3 = {24, 10};
-    std::cout << "\nSummary\n" << border(w3) << "\n"
-              << row({"Allocated Requests", std::to_string(s.allocated)}, w3) << "\n"
-              << row({"Failed Requests", std::to_string(s.failed)}, w3) << "\n"
-              << row({"Total Free Memory", std::to_string(s.totalFree)}, w3) << "\n"
-              << row({"Largest Free Hole", std::to_string(s.largest)}, w3) << "\n"
-              << border(w3) << "\n";
+    MemStats stats = memStats(memory, result);
+    std::vector<int> summaryTableWidths = {24, 10};
+    std::cout << "\nSummary\n" << border(summaryTableWidths) << "\n"
+              << row({"Allocated Requests", std::to_string(stats.allocatedCount)}, summaryTableWidths) << "\n"
+              << row({"Failed Requests", std::to_string(stats.failedCount)}, summaryTableWidths) << "\n"
+              << row({"Total Free Memory", std::to_string(stats.totalFreeMemory)}, summaryTableWidths) << "\n"
+              << row({"Largest Free Hole", std::to_string(stats.largestFreeHole)}, summaryTableWidths) << "\n"
+              << border(summaryTableWidths) << "\n";
 }
 
 // Runs First Fit, Best Fit, and Worst Fit on the same MemoryManager state
 // and prints a side-by-side comparison table highlighting the best performer(s).
-inline void printMemCompare(const MemoryManager& m) {
-    std::vector<std::string> strats = {"FIRSTFIT", "BESTFIT", "WORSTFIT"};
-    std::vector<int> w = {14, 11, 8, 11, 14};
-    std::cout << "\nStrategy Comparison\n" << border(w) << "\n"
-              << row({"Strategy", "Allocated", "Failed", "Free Left", "Largest Hole"}, w) << "\n" << border(w) << "\n";
+inline void printMemCompare(const MemoryManager& memory) {
+    std::vector<std::string> strategies = {"FIRSTFIT", "BESTFIT", "WORSTFIT"};
+    std::vector<int> columnWidths = {14, 11, 8, 11, 14};
+    std::cout << "\nStrategy Comparison\n" << border(columnWidths) << "\n"
+              << row({"Strategy", "Allocated", "Failed", "Free Left", "Largest Hole"}, columnWidths) << "\n"
+              << border(columnWidths) << "\n";
 
     // Evaluate all three strategies and find the maximum number of allocated requests
-    int best = -1; std::string names;
-    std::vector<MemStats> all;
-    for (const auto& st : strats) all.push_back(memStats(m, allocate(m, st)));
-    for (const auto& s : all) best = std::max(best, s.allocated);
+    int maxAllocated = -1;
+    std::string bestStrategyNames;
+    std::vector<MemStats> allStats;
+    for (const auto& strategy : strategies) allStats.push_back(memStats(memory, allocate(memory, strategy)));
+    for (const auto& stats : allStats) maxAllocated = std::max(maxAllocated, stats.allocatedCount);
 
     // Print each strategy's row and collect all strategies that tied for best
-    for (size_t i = 0; i < strats.size(); i++) {
-        std::cout << row({strategyTitle(strats[i]), std::to_string(all[i].allocated), std::to_string(all[i].failed),
-                          std::to_string(all[i].totalFree), std::to_string(all[i].largest)}, w) << "\n";
-        if (all[i].allocated == best) names += (names.empty() ? "" : ", ") + strategyTitle(strats[i]);
+    for (size_t index = 0; index < strategies.size(); index++) {
+        std::cout << row({strategyTitle(strategies[index]),
+                          std::to_string(allStats[index].allocatedCount),
+                          std::to_string(allStats[index].failedCount),
+                          std::to_string(allStats[index].totalFreeMemory),
+                          std::to_string(allStats[index].largestFreeHole)},
+                         columnWidths) << "\n";
+        if (allStats[index].allocatedCount == maxAllocated)
+            bestStrategyNames += (bestStrategyNames.empty() ? "" : ", ") + strategyTitle(strategies[index]);
     }
-    std::cout << border(w) << "\nMost requests allocated: " << names << "\n";
+    std::cout << border(columnWidths) << "\nMost requests allocated: " << bestStrategyNames << "\n";
 }
