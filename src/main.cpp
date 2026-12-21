@@ -1,12 +1,18 @@
-
-
-
 #include <iostream>
 
 #include "ProcessManager.h"
 #include "Scheduler.h"
 
 using namespace std;
+
+static void printTimeline(const string& label, const vector<Segment>& segs)
+{
+    cout << "\n" << label << ":\n";
+    for (const auto& s : segs)
+    {
+        cout << "  [" << s.pid << ": " << s.start << " -> " << s.end << "]\n";
+    }
+}
 
 int main()
 {
@@ -21,24 +27,22 @@ int main()
 
     // Display Processes
     cout << "\nAll Processes:\n";
-
     manager.displayProcesses();
 
-    // Create Scheduler
-    Scheduler scheduler;
+    // // Create Scheduler
+    // Scheduler scheduler;
 
-    vector<Process> processes = manager.getProcesses();
+    // vector<Process> processes = manager.getProcesses();
 
-    // Run Non-preemptive Priority
-    cout << "\nRunning Non-preemptive Priority...\n";
+    // // Run Non-preemptive Priority
+    // cout << "\nRunning Non-preemptive Priority...\n";
 
-    scheduler.runPriorityNonPreemptive(processes);
+    // scheduler.runPriorityNonPreemptive(processes);
 
-    // Run Preemptive Priority
-    cout << "\nRunning Preemptive Priority...\n";
+    // // Run Preemptive Priority
+    // cout << "\nRunning Preemptive Priority...\n";
 
-    scheduler.runPriorityPreemptive(processes);
+    // scheduler.runPriorityPreemptive(processes);
 
     return 0;
 }
-
