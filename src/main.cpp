@@ -4,7 +4,7 @@
 
 #include "ProcessManager.h"
 #include "Scheduler.h"
-#include "results_and_gantt.cpp"
+#include "Results.h"
 
 using namespace std;
 
@@ -35,6 +35,6 @@ int main()
     const vector<Segment> timeLine = scheduler.fcfs(processes);
     printGanttChart(timeLine);
     printResults(calculateResults(processes, timeLine));
-system("pause");
+    system("pause");
     return 0;
 }
