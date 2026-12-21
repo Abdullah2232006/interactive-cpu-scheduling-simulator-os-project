@@ -1,4 +1,4 @@
-﻿#include <algorithm>
+#include <algorithm>
 #include <cassert>
 #include <cstdlib>
 #include <iomanip>
@@ -124,7 +124,7 @@ void printGanttChart(const vector<Segment>& timeline) {
 cout << timeline.back().end << '\n';
 }
 // Prints the per-process results table, then the averages and scheduling data.
-void printResults(const ScheduleReport& report, bool showFinalResults = true) {
+void printResults(const ScheduleReport& report, bool /*showFinalResults*/) {
     cout << "\n" << left
          << setw(10) << "PID" << setw(8) << "AT"
          << setw(8) << "BT" << setw(8) << "CT"
