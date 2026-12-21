@@ -139,7 +139,7 @@ void printGanttChart(const vector<Segment>& timeline) {
 }
 
 // Prints the per-process results table, then the averages and scheduling data.
-void printResults(const ScheduleReport& report) {
+void printResults(const ScheduleReport& report, bool showFinalResults = true) {
     cout << "\n" << left
          << setw(10) << "PID" << setw(8) << "AT"
          << setw(8) << "BT" << setw(8) << "CT"
@@ -152,11 +152,13 @@ void printResults(const ScheduleReport& report) {
              << setw(8) << row.waitingTime
              << setw(8) << row.turnaroundTime << '\n';
     }
-    cout << fixed << setprecision(2)
-         << "Average WT  = " << report.averageWaitingTime << '\n'
-         << "Average TAT = " << report.averageTurnaroundTime << '\n'
-         << "Makespan    = " << report.makespan << " time units\n"
-         << "Context switches = " << report.contextSwitches << '\n';
+    if (showFinalResults) {
+        cout << fixed << setprecision(2)
+            << "Average WT  = " << report.averageWaitingTime << '\n'
+            << "Average TAT = " << report.averageTurnaroundTime << '\n'
+            << "Makespan    = " << report.makespan << " time units\n"
+            << "Context switches = " << report.contextSwitches << '\n';
+    }
 }
 
 // Tests based on the FCFS example in the project proposal, plus an idle-period test.
@@ -189,17 +191,17 @@ void printResults(const ScheduleReport& report) {
 #ifndef RESULTS_MODULE_NO_MAIN
 // int main() {
 //     runTests();
-//     cout << "All tests passed.\n\nExample FCFS Gantt chart:\n";
-//     const vector<Process> processes = {
-//         {"P1", 0, 5}, {"P2", 2, 3}, {"P3", 1, 5}
-//     };
-//     const vector<Segment> timeline = {
-//         {"P1", 0, 5}, {"P3", 5, 10}, {"P2", 10, 13}
-//     };
-//     printGanttChart(timeline);
-//     printResults(calculateResults(processes, timeline));
+    // cout << "All tests passed.\n\nExample FCFS Gantt chart:\n";
+    // const vector<Process> processes = {
+    //     {"P1", 0, 5}, {"P2", 2, 3}, {"P3", 1, 5}
+    // };
+    // const vector<Segment> timeline = {
+    //     {"P1", 0, 5}, {"P3", 5, 10}, {"P2", 10, 13}
+    // };
+    // printGanttChart(timeline);
+    // printResults(calculateResults(processes, timeline));
 
-//     system("pause");
+    // system("pause");
 //     return 0;
 // }
 #endif

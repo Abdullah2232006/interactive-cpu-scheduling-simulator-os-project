@@ -4,16 +4,12 @@
 #include <sstream>
 #include <iomanip>
 #include <cctype>
+#include "Scheduler.h"
+#include "Process.h"
+#include "Results.h"
+#include "ProcessManager.h"
 
 using namespace std;
-
-// Helper: Convert string to lowercase (for case-insensitive commands)
-string toLower(string s) {
-    for (int i = 0; i < (int)s.length(); i++) {
-        s[i] = tolower((unsigned char)s[i]);
-    }
-    return s;
-}
 
 // =============================================================
 // 1. Process Struct: Simple data container for a single process
@@ -31,122 +27,22 @@ struct Process {
     int waitingTime = 0;
 };
 
+
 // =============================================================
 // 2. Global Vector & Simple Functions (No Class)
 // =============================================================
 vector<Process> processes;        // Dynamic vector to store processes
 int nextId = 1;                   // Counter for automatic IDs (P1, P2, ...)
 
-// Helper: Find process index in the vector (returns -1 if not found)
-int findProcessIndex(string id) {
-    if (id != "") {
-        if (isdigit((unsigned char)id[0])) {
-            id = "P" + id;
-        } else {
-            id[0] = toupper((unsigned char)id[0]);
-        }
+
+// Helper: Convert string to lowercase (for case-insensitive commands)
+string toLower(string s) {
+    for (int i = 0; i < (int)s.length(); i++) {
+        s[i] = tolower((unsigned char)s[i]);
     }
-    for (int i = 0; i < (int)processes.size(); i++) {
-        if (processes[i].pid == id) {
-            return i;
-        }
-    }
-    return -1;
+    return s;
 }
 
-// 1. Add Process (using vector.push_back)
-void addProcess(int at, int bt, int prio = 0) {
-    if (at < 0 || bt <= 0) {
-        cout << "[Error] Arrival Time must be >= 0 and Burst Time must be > 0." << endl;
-        return;
-    }
-
-    Process p;
-    p.idNum = nextId++;
-    p.pid = "P" + to_string(p.idNum);
-    p.arrivalTime = at;
-    p.burstTime = bt;
-    p.priority = prio;
-
-    processes.push_back(p);
-
-    cout << "[OK] Process " << p.pid
-         << " added (AT=" << at << ", BT=" << bt
-         << ", Priority=" << prio << ")" << endl;
-}
-
-// 2. Delete Process (using vector.erase)
-void deleteProcess(string id) {
-    int idx = findProcessIndex(id);
-    if (idx == -1) {
-        cout << "[Error] Process " << id << " not found." << endl;
-        return;
-    }
-
-    string removedPid = processes[idx].pid;
-
-    processes.erase(processes.begin() + idx);
-
-    cout << "[OK] Process " << removedPid << " deleted." << endl;
-}
-
-// 3. Modify Process
-void modifyProcess(string id, int newAt, int newBt, bool hasPrio = false, int newPrio = 0) {
-    if (newAt < 0 || newBt <= 0) {
-        cout << "[Error] Arrival Time must be >= 0 and Burst Time must be > 0." << endl;
-        return;
-    }
-
-    int idx = findProcessIndex(id);
-    if (idx == -1) {
-        cout << "[Error] Process " << id << " not found." << endl;
-        return;
-    }
-
-    processes[idx].arrivalTime = newAt;
-    processes[idx].burstTime = newBt;
-    if (hasPrio) {
-        processes[idx].priority = newPrio;
-    }
-
-    cout << "[OK] Process " << processes[idx].pid << " updated (AT=" << newAt
-         << ", BT=" << newBt << ", Priority=" << processes[idx].priority << ")" << endl;
-}
-
-// Set Priority separately
-void setPriority(string id, int prio) {
-    int idx = findProcessIndex(id);
-    if (idx == -1) {
-        cout << "[Error] Process " << id << " not found." << endl;
-        return;
-    }
-
-    processes[idx].priority = prio;
-    cout << "[OK] Priority of " << processes[idx].pid << " set to " << prio << "." << endl;
-}
-
-// 4. Display Processes
-void displayProcesses() {
-    if (processes.empty()) {
-        cout << "No processes registered." << endl;
-        return;
-    }
-
-    cout << endl;
-    cout << left << setw(12) << "Process"
-         << setw(15) << "Arrival Time"
-         << setw(15) << "Burst Time"
-         << setw(10) << "Priority" << endl;
-    cout << "----------------------------------------------------" << endl;
-
-    for (int i = 0; i < (int)processes.size(); i++) {
-        cout << left << setw(12) << processes[i].pid
-             << setw(15) << processes[i].arrivalTime
-             << setw(15) << processes[i].burstTime
-             << setw(10) << processes[i].priority << endl;
-    }
-    cout << endl;
-}
 
 void printHelp() {
     cout << endl;
@@ -160,10 +56,14 @@ void printHelp() {
     cout << endl;
 }
 
+
 // =============================================================
 // 3. Main Terminal Loop
 // =============================================================
-int main() {
+int runCLI() {
+    ProcessManager manager;
+
+
     string line;
 
     cout << "=====================================================" << endl;
@@ -202,7 +102,8 @@ int main() {
                 continue;
             }
             ss >> prio;
-            addProcess(at, bt, prio);
+            // addProcess(at, bt, prio);
+            manager.addProcess(at, bt, prio);
         }
         else if (cmd == "delete") {
             string type, id;
@@ -211,7 +112,7 @@ int main() {
                 cout << "[Error] Usage: delete process <process_id>" << endl;
                 continue;
             }
-            deleteProcess(id);
+            manager.deleteProcess(id);
         }
         else if (cmd == "modify") {
             string type, id;
@@ -221,27 +122,15 @@ int main() {
                 cout << "[Error] Usage: modify process <process_id> <new_arrival> <new_burst> [new_priority]" << endl;
                 continue;
             }
-            if (ss >> prio) {
-                modifyProcess(id, at, bt, true, prio);
-            } else {
-                modifyProcess(id, at, bt, false);
-            }
-        }
-        else if (cmd == "set") {
-            string type, id;
-            int prio;
-            ss >> type >> id >> prio;
-            if (toLower(type) != "priority" || id == "" || ss.fail()) {
-                cout << "[Error] Usage: set priority <process_id> <priority>" << endl;
-                continue;
-            }
-            setPriority(id, prio);
+            prio = 0;
+            ss >> prio;
+            manager.modifyProcess(id, at, bt, prio);
         }
         else if (cmd == "display") {
             string type;
             ss >> type;
             if (toLower(type) == "processes") {
-                displayProcesses();
+                manager.displayProcesses();
             } else {
                 cout << "[Error] Usage: display processes" << endl;
             }

@@ -34,9 +34,9 @@ ScheduleReport calculateResults(const vector<Process>& processes,
 void printGanttChart(const vector<Segment>& timeline);
 
 // بيطبع جدول النتائج + المتوسطات + Makespan + Context switches
-void printResults(const ScheduleReport& report);
+void printResults(const ScheduleReport& report, bool showFinalResults = true);
 
 // الاختبارات المدمجة (مثال FCFS من دليل المشروع + حالة IDLE)
-void runTests();
+// void runTests();
 
 #endif
