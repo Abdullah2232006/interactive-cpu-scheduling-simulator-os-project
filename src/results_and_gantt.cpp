@@ -9,6 +9,7 @@
 #include <unordered_set>
 #include <vector>
 #include "Results.h"
+#include "Tui.h"
 
 using namespace std;
 
@@ -98,50 +99,67 @@ ScheduleReport calculateResults(const vector<Process>& processes,
 // Draws the segments in sequence; each box width is roughly proportional to its execution time.
 void printGanttChart(const vector<Segment>& timeline) {
     if (timeline.empty()) {
-        cout << "The Gantt chart is empty.\n";
+        tui::printInfo("The Gantt chart is empty.");
         return;
     }
 
     vector<int> widths;
     string borders = "+";
-    string labels = "|";
     for (const auto& segment : timeline) {
         const int duration = segment.end - segment.start;
         const int width = max(7, min(30, duration * 3));
         widths.push_back(width);
         borders += string(width, '-') + "+";
-        const string name = segment.pid;
-        const int padding = max(0, width - static_cast<int>(name.size()));
-        const int left = padding / 2;
-        const int right = padding - left;
-        labels += string(left, ' ') + name + string(right, ' ') + "|";
     }
 
-    cout << borders << '\n' << labels << '\n' << borders << '\n';
+    cout << tui::DIM << borders << tui::RESET << '\n';
     for (size_t i = 0; i < timeline.size(); ++i) {
-    cout << left << setw(widths[i] + 1) << timeline[i].start;
-}
-cout << timeline.back().end << '\n';
+        const string name = timeline[i].pid;
+        const int padding = max(0, widths[i] - static_cast<int>(name.size()));
+        const int left = padding / 2;
+        const int right = padding - left;
+        const char* color = tui::colorForPid(name);
+
+        cout << tui::DIM << '|' << tui::RESET;
+        if (name == "IDLE") {
+            cout << color << string(left, ' ') << name << string(right, ' ') << tui::RESET;
+        } else {
+            cout << color << tui::BOLD << string(left, ' ') << name << string(right, ' ') << tui::RESET;
+        }
+    }
+    cout << tui::DIM << '|' << tui::RESET << '\n';
+    cout << tui::DIM << borders << tui::RESET << '\n';
+
+    cout << tui::BOLD;
+    for (size_t i = 0; i < timeline.size(); ++i) {
+        cout << left << setw(widths[i] + 1) << timeline[i].start;
+    }
+    cout << timeline.back().end << tui::RESET << '\n';
 }
 // Prints the per-process results table, then the averages and scheduling data.
 void printResults(const ScheduleReport& report, bool /*showFinalResults*/) {
-    cout << "\n" << left
+    cout << "\n" << tui::BOLD << tui::CYAN << left
          << setw(10) << "PID" << setw(8) << "AT"
          << setw(8) << "BT" << setw(8) << "CT"
-         << setw(8) << "WT" << setw(8) << "TAT" << '\n';
+         << setw(8) << "WT" << setw(8) << "TAT"
+         << tui::RESET << '\n';
+    cout << tui::DIM << string(50, '-') << tui::RESET << '\n';
+
     for (const auto& row : report.results) {
-        cout << setw(10) << row.process.getPID()
+        const string pid = row.process.getPID();
+        cout << tui::colorForPid(pid) << tui::BOLD << left << setw(10) << pid << tui::RESET
              << setw(8) << row.process.getArrivalTime()
              << setw(8) << row.process.getBurstTime()
              << setw(8) << row.completionTime
              << setw(8) << row.waitingTime
              << setw(8) << row.turnaroundTime << '\n';
     }
+    cout << tui::DIM << string(50, '-') << tui::RESET << '\n';
     cout << fixed << setprecision(2)
-         << "Average WT  = " << report.averageWaitingTime << '\n'
-         << "Average TAT = " << report.averageTurnaroundTime << '\n'
-         << "Makespan    = " << report.makespan << " time units\n"
-         << "Context switches = " << report.contextSwitches << '\n';
+         << tui::BOLD << "Average WT       = " << tui::RESET << tui::CYAN << report.averageWaitingTime << tui::RESET << '\n'
+         << tui::BOLD << "Average TAT      = " << tui::RESET << tui::CYAN << report.averageTurnaroundTime << tui::RESET << '\n'
+         << tui::BOLD << "Makespan         = " << tui::RESET << tui::GREEN << report.makespan << tui::RESET << " time units\n"
+         << tui::BOLD << "Context switches = " << tui::RESET << tui::GREEN << report.contextSwitches << tui::RESET << '\n';
 }
 
 // Tests based on the FCFS example in the project proposal, plus an idle-period test.

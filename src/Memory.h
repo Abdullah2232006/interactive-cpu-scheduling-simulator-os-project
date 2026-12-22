@@ -3,6 +3,7 @@
 #include <string>
 #include <iostream>
 #include <algorithm>
+#include "Tui.h"
 
 // Builds a horizontal table border like "+---------+--------+"
 inline std::string border(const std::vector<int>& widths) {
@@ -11,18 +12,43 @@ inline std::string border(const std::vector<int>& widths) {
     return out;
 }
 
+// Formats a single left-aligned cell padded to the given width (no ANSI inside)
+inline std::string formatCell(const std::string& text, int width) {
+    std::string cell = " " + text;
+    if (static_cast<int>(cell.size()) < width)
+        cell += std::string(width - cell.size(), ' ');
+    else
+        cell = cell.substr(0, width);
+    return cell;
+}
+
 // Formats one table row with left-aligned cells padded to each column width
 inline std::string row(const std::vector<std::string>& cols, const std::vector<int>& widths) {
     std::string out = "|";
     for (size_t i = 0; i < cols.size() && i < widths.size(); i++) {
-        std::string cell = " " + cols[i];
-        if (static_cast<int>(cell.size()) < widths[i])
-            cell += std::string(widths[i] - cell.size(), ' ');
-        else
-            cell = cell.substr(0, widths[i]);
-        out += cell + "|";
+        out += formatCell(cols[i], widths[i]) + "|";
     }
     return out;
+}
+
+// Renders a color-coded UTF-8 usage bar such as "[████████░░░░] 67%"
+inline std::string usageBar(int used, int total, int barWidth = 12) {
+    double ratio = (total > 0) ? static_cast<double>(used) / static_cast<double>(total) : 0.0;
+    ratio = std::max(0.0, std::min(1.0, ratio));
+    int filled = static_cast<int>(ratio * barWidth + 0.5);
+    int pct = static_cast<int>(ratio * 100.0 + 0.5);
+
+    const char* color = tui::GREEN;
+    if (pct > 90) color = tui::RED;
+    else if (pct >= 70) color = tui::YELLOW;
+
+    std::string bar = std::string(tui::DIM) + "[" + tui::RESET + color;
+    for (int i = 0; i < filled; ++i) bar += "\xE2\x96\x88"; // █
+    bar += std::string(tui::DIM);
+    for (int i = filled; i < barWidth; ++i) bar += "\xE2\x96\x91"; // ░
+    bar += std::string(tui::RESET) + tui::DIM + "]" + tui::RESET + " " + color
+           + std::to_string(pct) + "%" + tui::RESET;
+    return bar;
 }
 
 // Represents a single fixed-size memory block (partition)
@@ -120,38 +146,49 @@ inline void printMemoryState(const MemoryManager& memory) {
     std::vector<int> columnWidths = {9, 8};
 
     // Print Memory Blocks table
-    std::cout << "\nMemory Blocks\n" << border(columnWidths) << "\n"
-              << row({"Block", "Size"}, columnWidths) << "\n" << border(columnWidths) << "\n";
+    std::cout << "\n" << tui::BOLD << tui::CYAN << "Memory Blocks" << tui::RESET << "\n"
+              << tui::DIM << border(columnWidths) << tui::RESET << "\n"
+              << tui::BOLD << row({"Block", "Size"}, columnWidths) << tui::RESET << "\n"
+              << tui::DIM << border(columnWidths) << tui::RESET << "\n";
     for (const auto& block : memory.blocks)
         std::cout << row({"B" + std::to_string(block.id), std::to_string(block.size)}, columnWidths) << "\n";
-    std::cout << border(columnWidths) << "\n";
+    std::cout << tui::DIM << border(columnWidths) << tui::RESET << "\n";
 
     // Print Requests table
-    std::cout << "\nRequests\n" << border(columnWidths) << "\n"
-              << row({"Request", "Size"}, columnWidths) << "\n" << border(columnWidths) << "\n";
+    std::cout << "\n" << tui::BOLD << tui::CYAN << "Requests" << tui::RESET << "\n"
+              << tui::DIM << border(columnWidths) << tui::RESET << "\n"
+              << tui::BOLD << row({"Request", "Size"}, columnWidths) << tui::RESET << "\n"
+              << tui::DIM << border(columnWidths) << tui::RESET << "\n";
     for (const auto& request : memory.reqs)
         std::cout << row({"R" + std::to_string(request.id), std::to_string(request.size)}, columnWidths) << "\n";
-    std::cout << border(columnWidths) << "\n";
+    std::cout << tui::DIM << border(columnWidths) << tui::RESET << "\n";
 }
 
 // Prints full allocation results: per-request placement, per-block usage, and summary stats
 inline void printMemResult(const MemoryManager& memory, const MemResult& result, const std::string& strategy) {
-    std::cout << "\nMemory Allocation - " << strategyTitle(strategy) << "\n";
+    std::cout << "\n" << tui::BOLD << tui::CYAN << "Memory Allocation - " << strategyTitle(strategy) << tui::RESET << "\n";
 
     // 1. Per-request allocation table (shows which block each request received or FAILED)
     std::vector<int> requestTableWidths = {9, 8, 8, 12};
-    std::cout << border(requestTableWidths) << "\n"
-              << row({"Request", "Size", "Block", "Free After"}, requestTableWidths) << "\n"
-              << border(requestTableWidths) << "\n";
+    std::cout << tui::DIM << border(requestTableWidths) << tui::RESET << "\n"
+              << tui::BOLD << row({"Request", "Size", "Block", "Free After"}, requestTableWidths) << tui::RESET << "\n"
+              << tui::DIM << border(requestTableWidths) << tui::RESET << "\n";
     for (size_t reqIndex = 0; reqIndex < memory.reqs.size(); reqIndex++) {
         bool isAllocated = result.assignedBlockIndex[reqIndex] >= 0;
-        std::cout << row({"R" + std::to_string(memory.reqs[reqIndex].id),
-                          std::to_string(memory.reqs[reqIndex].size),
-                          isAllocated ? "B" + std::to_string(memory.blocks[result.assignedBlockIndex[reqIndex]].id) : "-",
-                          isAllocated ? std::to_string(result.remainingSpaceAfter[reqIndex]) : "FAILED"},
-                         requestTableWidths) << "\n";
+        std::string reqStr   = "R" + std::to_string(memory.reqs[reqIndex].id);
+        std::string sizeStr  = std::to_string(memory.reqs[reqIndex].size);
+        std::string blockStr = isAllocated ? "B" + std::to_string(memory.blocks[result.assignedBlockIndex[reqIndex]].id) : "-";
+        std::string freeStr  = isAllocated ? std::to_string(result.remainingSpaceAfter[reqIndex]) : "FAILED";
+
+        std::cout << tui::DIM << "|" << tui::RESET << formatCell(reqStr, requestTableWidths[0])
+                  << tui::DIM << "|" << tui::RESET << formatCell(sizeStr, requestTableWidths[1])
+                  << tui::DIM << "|" << tui::RESET
+                  << (isAllocated ? tui::GREEN : tui::DIM) << formatCell(blockStr, requestTableWidths[2]) << tui::RESET
+                  << tui::DIM << "|" << tui::RESET
+                  << (isAllocated ? "" : std::string(tui::RED) + tui::BOLD) << formatCell(freeStr, requestTableWidths[3]) << tui::RESET
+                  << tui::DIM << "|" << tui::RESET << "\n";
     }
-    std::cout << border(requestTableWidths) << "\n";
+    std::cout << tui::DIM << border(requestTableWidths) << tui::RESET << "\n";
 
     // 2. Build comma-separated request lists for each block and size the last column dynamically
     std::vector<std::string> assignedRequestsPerBlock(memory.blocks.size());
@@ -166,29 +203,33 @@ inline void printMemResult(const MemoryManager& memory, const MemResult& result,
         maxRequestsColWidth = std::max(maxRequestsColWidth, requestList.size());
     }
 
-    // 3. Per-block memory utilization table (Used, Free, and assigned Requests)
+    // 3. Per-block memory utilization table (Used, Free, and assigned Requests) + usage bar
     std::vector<int> blockTableWidths = {8, 8, 8, 8, static_cast<int>(maxRequestsColWidth) + 2};
-    std::cout << "\nMemory After Allocation\n" << border(blockTableWidths) << "\n"
-              << row({"Block", "Size", "Used", "Free", "Requests"}, blockTableWidths) << "\n"
-              << border(blockTableWidths) << "\n";
-    for (size_t blockIndex = 0; blockIndex < memory.blocks.size(); blockIndex++)
+    std::cout << "\n" << tui::BOLD << tui::CYAN << "Memory After Allocation" << tui::RESET << "\n"
+              << tui::DIM << border(blockTableWidths) << tui::RESET << "\n"
+              << tui::BOLD << row({"Block", "Size", "Used", "Free", "Requests"}, blockTableWidths) << tui::RESET << "\n"
+              << tui::DIM << border(blockTableWidths) << tui::RESET << "\n";
+    for (size_t blockIndex = 0; blockIndex < memory.blocks.size(); blockIndex++) {
         std::cout << row({"B" + std::to_string(memory.blocks[blockIndex].id),
                           std::to_string(memory.blocks[blockIndex].size),
                           std::to_string(result.usedSpace[blockIndex]),
                           std::to_string(memory.blocks[blockIndex].size - result.usedSpace[blockIndex]),
                           assignedRequestsPerBlock[blockIndex]},
-                         blockTableWidths) << "\n";
-    std::cout << border(blockTableWidths) << "\n";
+                         blockTableWidths)
+                  << "  " << usageBar(result.usedSpace[blockIndex], memory.blocks[blockIndex].size) << "\n";
+    }
+    std::cout << tui::DIM << border(blockTableWidths) << tui::RESET << "\n";
 
     // 4. Overall allocation summary metrics
     MemStats stats = memStats(memory, result);
     std::vector<int> summaryTableWidths = {24, 10};
-    std::cout << "\nSummary\n" << border(summaryTableWidths) << "\n"
+    std::cout << "\n" << tui::BOLD << tui::CYAN << "Summary" << tui::RESET << "\n"
+              << tui::DIM << border(summaryTableWidths) << tui::RESET << "\n"
               << row({"Allocated Requests", std::to_string(stats.allocatedCount)}, summaryTableWidths) << "\n"
               << row({"Failed Requests", std::to_string(stats.failedCount)}, summaryTableWidths) << "\n"
               << row({"Total Free Memory", std::to_string(stats.totalFreeMemory)}, summaryTableWidths) << "\n"
               << row({"Largest Free Hole", std::to_string(stats.largestFreeHole)}, summaryTableWidths) << "\n"
-              << border(summaryTableWidths) << "\n";
+              << tui::DIM << border(summaryTableWidths) << tui::RESET << "\n";
 }
 
 // Runs First Fit, Best Fit, and Worst Fit on the same MemoryManager state
@@ -196,9 +237,10 @@ inline void printMemResult(const MemoryManager& memory, const MemResult& result,
 inline void printMemCompare(const MemoryManager& memory) {
     std::vector<std::string> strategies = {"FIRSTFIT", "BESTFIT", "WORSTFIT"};
     std::vector<int> columnWidths = {14, 11, 8, 11, 14};
-    std::cout << "\nStrategy Comparison\n" << border(columnWidths) << "\n"
-              << row({"Strategy", "Allocated", "Failed", "Free Left", "Largest Hole"}, columnWidths) << "\n"
-              << border(columnWidths) << "\n";
+    std::cout << "\n" << tui::BOLD << tui::CYAN << "Strategy Comparison" << tui::RESET << "\n"
+              << tui::DIM << border(columnWidths) << tui::RESET << "\n"
+              << tui::BOLD << row({"Strategy", "Allocated", "Failed", "Free Left", "Largest Hole"}, columnWidths) << tui::RESET << "\n"
+              << tui::DIM << border(columnWidths) << tui::RESET << "\n";
 
     // Evaluate all three strategies and find the maximum number of allocated requests
     int maxAllocated = -1;
@@ -218,5 +260,6 @@ inline void printMemCompare(const MemoryManager& memory) {
         if (allStats[index].allocatedCount == maxAllocated)
             bestStrategyNames += (bestStrategyNames.empty() ? "" : ", ") + strategyTitle(strategies[index]);
     }
-    std::cout << border(columnWidths) << "\nMost requests allocated: " << bestStrategyNames << "\n";
+    std::cout << tui::DIM << border(columnWidths) << tui::RESET << "\n"
+              << tui::GREEN << tui::BOLD << "Most requests allocated: " << bestStrategyNames << tui::RESET << "\n";
 }

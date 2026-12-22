@@ -1,7 +1,9 @@
 
 
 #include <iostream>
+#include <vector>
 
+#include "Tui.h"
 #include "ProcessManager.h"
 #include "Scheduler.h"
 #include "Results.h"
@@ -10,40 +12,36 @@
 
 using namespace std;
 
-void mainHelpCommand();
-
 int main()
 {
-    string choice;
+    tui::enableAnsi();
+
+    const vector<string> menuItems = {
+        "CPU Scheduling Simulator",
+        "Memory Allocation Simulator",
+        "Deadlock Detection (Coming Soon)",
+        "Exit"
+    };
+
     while (true)
     {
-        mainHelpCommand();
-        cout << "Select an option: ";
-        if (!getline(cin, choice)) break;
+        int choice = tui::selectMenu(
+            "CPU-SIM: OS Simulator",
+            "Interactive CPU Scheduling & Memory Allocation",
+            menuItems
+        );
 
-        if (choice == "1") {
+        if (choice == 0) {
             runCLI();
-        } else if (choice == "2") {
+        } else if (choice == 1) {
             runMemoryCLI();
-        } else if (choice == "3") {
-            cout << "[INFO] Deadlock detection is not implemented yet.\n";
-        } else if (choice == "0" || choice == "exit") {
-            cout << "Goodbye!\n";
+        } else if (choice == 2) {
+            tui::printInfo("Deadlock detection is not implemented yet.");
+            tui::waitForKey();
+        } else if (choice == 3 || choice == -1) {
+            cout << "\n" << tui::CYAN << tui::BOLD << "Goodbye!" << tui::RESET << "\n";
             break;
-        } else {
-            cout << "[Error] Invalid choice. Enter 1, 2, 3, or 0.\n";
         }
     }
     return 0;
-}
-
-void mainHelpCommand() {
-    cout << endl;
-    cout << "=====================================================" << endl;
-    cout << "   CPU-SIM: Main Menu                                " << endl;
-    cout << "=====================================================" << endl;
-    cout << "  1. Press 1 to go to scheduling" << endl;
-    cout << "  2. Press 2 to go to memory allocation" << endl;
-    cout << "  0. Press 0 to exit" << endl;
-    cout << endl;
 }
