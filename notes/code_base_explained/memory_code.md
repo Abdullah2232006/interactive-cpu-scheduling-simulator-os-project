@@ -1,4 +1,4 @@
-# Codebase Notes: `src/Memory.
+# Codebase Notes: `src/Memory.h`
 
 Complete, line-by-line walkthrough of [Memory.h](file:///f:/Projects/College%20Projects/OS/interactive-cpu-scheduling-simulator-os-project/src/Memory.h) with every code block included, explained in plain English, plus C++ syntax notes (compared to Java where helpful).
 
